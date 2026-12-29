@@ -213,6 +213,7 @@ const LEVEL_FOUR_BAY_LAYOUT = {
 
 const COMMAND_MOVE_DURATION = 260;
 const BOOST_MOVE_DURATION = COMMAND_MOVE_DURATION / 2;
+const ROUTE_PREVIEW_DURATION = 4800;
 const ROBOT_COMMANDS = [
   { name: "MOVE EAST", dx: 1, dy: 0, cells: 1 },
   { name: "MOVE NORTH", dx: 0, dy: -1, cells: 1 },
@@ -255,6 +256,16 @@ const PATCH_REWARD_POINTS = 100;
 const LEVEL_COMPLETION_POINTS = 200;
 const POINTS_PER_REMAINING_SECOND = 1;
 const BEST_SCORE_STORAGE_KEY = "g0462-ai-debugger-best-score";
+const SOUND_PREFERENCE_STORAGE_KEY = "g0462-ai-debugger-sound-enabled";
+const SOUND_EFFECTS = {
+  toggle: { frequency: 560, waveform: "sine", duration: 0.07, volume: 0.025 },
+  selection: { frequency: 620, waveform: "sine", duration: 0.045, volume: 0.018 },
+  scan: { frequency: 740, waveform: "sine", duration: 0.08, volume: 0.025 },
+  patch: { frequency: 880, waveform: "triangle", duration: 0.11, volume: 0.03 },
+  execute: { frequency: 520, waveform: "sine", duration: 0.07, volume: 0.022 },
+  error: { frequency: 260, waveform: "triangle", duration: 0.12, volume: 0.025 },
+  collision: { frequency: 190, waveform: "triangle", duration: 0.16, volume: 0.035 }
+};
 
 const state = {
   activeIndex: 0,
@@ -269,6 +280,12 @@ const state = {
   timerExpired: false,
   gameOver: false,
   gameCompleted: false,
+  movementSpeed: 1,
+  soundEnabled: false,
+  soundUnavailableMessage: "",
+  soundAudioWarningShown: false,
+  soundPreferenceStorageWarningShown: false,
+  audioContext: null,
   timeBonusAwarded: false,
   bestScoreStorageWarningShown: false,
   streak: 0,
@@ -393,7 +410,10 @@ const elements = {
   laserGateSwitch: document.querySelector("#laser-gate-switch"),
   gameOverOverlay: document.querySelector("#game-over-overlay"),
   gameOverMessage: document.querySelector("#game-over-message"),
-  restartGameButton: document.querySelector("#restart-game")
+  restartGameButton: document.querySelector("#restart-game"),
+  soundToggle: document.querySelector("#sound-toggle"),
+  speedOneButton: document.querySelector("#speed-1x"),
+  speedTwoButton: document.querySelector("#speed-2x")
 };
 
 function isSessionEnded() {
@@ -786,25 +806,32 @@ function stopBayAnimation() {
   state.robotMoving = false;
   state.robotRunStartedAt = null;
   state.lastCollisionProgress = null;
+  updateMotionControls();
   if (wasMoving && (state.activeIndex === 1 || state.activeIndex === 3)) updateLevelResources();
 }
 
 function animateBayRun() {
   stopInstructionSequence();
   stopBayAnimation();
+  playSoundEffect("execute");
   state.robotMode = "route";
   state.robotProgress = 0;
   state.robotMoving = true;
+  const previewDuration = ROUTE_PREVIEW_DURATION / state.movementSpeed;
   state.robotRunStartedAt = performance.now()
-    - (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 4800 : 0);
+    - (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? previewDuration : 0);
   state.lastCollisionProgress = 0;
+  updateMotionControls();
   if (state.activeIndex === 1 || state.activeIndex === 3) updateLevelResources();
 }
 
 function renderBayFrame(time) {
   let routeFinished = false;
   if (state.robotMoving && state.robotRunStartedAt !== null) {
-    state.robotProgress = Math.min((time - state.robotRunStartedAt) / 4800, 1);
+    state.robotProgress = Math.min(
+      (time - state.robotRunStartedAt) / (ROUTE_PREVIEW_DURATION / state.movementSpeed),
+      1
+    );
     routeFinished = state.robotProgress >= 1;
   }
 
@@ -960,6 +987,7 @@ function stopRobotAtCollision(collision, position) {
   const context = lineIndex === null ? "Diagnostic route preview"
     : `L${state.activeIndex + 1} line ${String(lineIndex + 1).padStart(2, "0")}`;
   appendLog(`${context} stopped · DEBUG BOT collided with ${collision.label} at X ${Math.round(position.x)} Y ${Math.round(position.y)}`, "error");
+  playSoundEffect("collision");
 
   if (lineIndex !== null && state.activeIndex === 1 && program.debugAttemptsRemaining <= 0) {
     showGameOver(`Level 2's debug attempts are exhausted. The final run collided with ${collision.label}.`);
@@ -1017,8 +1045,9 @@ function startNextCommandCell(time) {
       angle: Math.atan2(command.dy, command.dx)
     },
     startTime: time,
-    duration: command.duration || COMMAND_MOVE_DURATION
+    duration: (command.duration || COMMAND_MOVE_DURATION) / state.movementSpeed
   };
+  updateMotionControls();
 }
 
 function startNextInstruction(time) {
@@ -1058,7 +1087,9 @@ function startNextInstruction(time) {
   const lineLabel = `Executing line ${String(index + 1).padStart(2, "0")} · ${command.name}`;
   const isBoost = command.name === "BOOST EAST";
   setInstructionFeedback(
-    isBoost ? "BOOST EAST engaged · 3 cells at 2x speed." : `${lineLabel}.`,
+    isBoost
+      ? `BOOST EAST engaged · 3 cells at command 2x speed · movement setting ${state.movementSpeed}x.`
+      : `${lineLabel}.`,
     isBoost ? "success" : ""
   );
   setViewportState(
@@ -1158,6 +1189,7 @@ function patchSelectedInstructions() {
     renderInstructions();
     setInstructionFeedback("Patch rejected: this line is already correct. No points awarded.", "error");
     appendLog(`Unrelated patch rejected · L${state.activeIndex + 1} line ${selectedIndex + 1}`, "error");
+    playSoundEffect("error");
     return;
   }
   if (replacement !== program.correctReplacement) {
@@ -1165,6 +1197,7 @@ function patchSelectedInstructions() {
     renderInstructions();
     setInstructionFeedback(`Patch rejected: ${replacement} is not the required command. No points awarded.`, "error");
     appendLog(`Incorrect replacement rejected · L${state.activeIndex + 1} line ${selectedIndex + 1}`, "error");
+    playSoundEffect("error");
     return;
   }
 
@@ -1215,6 +1248,7 @@ function patchSelectedInstructions() {
     state.activeIndex === 3 && !isLevelFourReady(program) ? "alert" : "complete"
   );
   appendLog(`L${state.activeIndex + 1} line ${selectedIndex + 1} patched correctly · +${PATCH_REWARD_POINTS} points`, "success");
+  playSoundEffect("patch");
 }
 
 function executePatchedInstructions() {
@@ -1275,6 +1309,7 @@ function executePatchedInstructions() {
   setInstructionFeedback(`Running ${queue.length} instruction line${queue.length === 1 ? "" : "s"} in order.`, "");
   setViewportState("INSTRUCTION SEQUENCE RUNNING", "");
   appendLog(`L${state.activeIndex + 1} debug cycle ${state.debugCycles} started`, "info");
+  playSoundEffect("execute");
   startNextInstruction(performance.now());
 }
 
@@ -1331,6 +1366,7 @@ function scanForBug() {
   renderInstructions();
   setInstructionFeedback("Scanning instruction lines for an anomaly...", "");
   appendLog(`Bug scan started · L${levelIndex + 1}`, "info");
+  playSoundEffect("scan");
 
   const lines = elements.instructionList.querySelectorAll("[data-command-index]");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1544,6 +1580,7 @@ function renderInstructions() {
   updateInstructionControls();
   updateScanControls();
   updateLevelResources();
+  updateMotionControls();
 }
 
 function resetInstructionProgram() {
@@ -1776,6 +1813,117 @@ function saveBestScore() {
   }
 }
 
+function reportSoundPreferenceStorageError(action, error) {
+  if (state.soundPreferenceStorageWarningShown) return;
+  state.soundPreferenceStorageWarningShown = true;
+  const details = error instanceof Error ? error.message : String(error);
+  appendLog(`Local sound preference ${action} failed · ${details}`, "warn");
+}
+
+function loadSoundPreference() {
+  try {
+    const storedPreference = window.localStorage.getItem(SOUND_PREFERENCE_STORAGE_KEY);
+    if (storedPreference === null || storedPreference === "false") return false;
+    if (storedPreference === "true") return true;
+    appendLog("Stored sound preference is invalid; sound effects are OFF.", "warn");
+    return false;
+  } catch (error) {
+    reportSoundPreferenceStorageError("load", error);
+    return false;
+  }
+}
+
+function saveSoundPreference() {
+  try {
+    window.localStorage.setItem(SOUND_PREFERENCE_STORAGE_KEY, String(state.soundEnabled));
+  } catch (error) {
+    reportSoundPreferenceStorageError("save", error);
+  }
+}
+
+function getAudioContextConstructor() {
+  return window.AudioContext || window.webkitAudioContext;
+}
+
+function updateSoundControls() {
+  elements.soundToggle.textContent = `SOUND ${state.soundEnabled ? "ON" : "OFF"}`;
+  elements.soundToggle.setAttribute("aria-pressed", String(state.soundEnabled));
+  elements.soundToggle.setAttribute("aria-label", `Sound effects ${state.soundEnabled ? "on" : "off"}`);
+  elements.soundToggle.title = state.soundUnavailableMessage
+    ? `Sound unavailable: ${state.soundUnavailableMessage}`
+    : state.soundEnabled ? "Turn off optional sound effects" : "Turn on optional sound effects";
+}
+
+function updateMotionControls() {
+  const moving = state.robotMoving || state.currentMove !== null;
+  elements.speedOneButton.setAttribute("aria-pressed", String(state.movementSpeed === 1));
+  elements.speedTwoButton.setAttribute("aria-pressed", String(state.movementSpeed === 2));
+  elements.speedOneButton.disabled = moving || isSessionEnded();
+  elements.speedTwoButton.disabled = moving || isSessionEnded();
+  elements.speedOneButton.title = "Set robot movement animation to 1x";
+  elements.speedTwoButton.title = "Set robot movement animation to 2x";
+}
+
+function setMovementSpeed(speed) {
+  if (state.movementSpeed === speed || isSessionEnded()) return;
+  state.movementSpeed = speed;
+  updateMotionControls();
+  appendLog(`Robot movement animation speed set to ${speed}x`, "info");
+}
+
+function reportAudioUnavailable(error) {
+  const details = error instanceof Error ? error.message : String(error);
+  state.soundEnabled = false;
+  state.soundUnavailableMessage = details;
+  updateSoundControls();
+  saveSoundPreference();
+  if (state.soundAudioWarningShown) return;
+  state.soundAudioWarningShown = true;
+  appendLog(`Sound effects unavailable · switched OFF · ${details}`, "warn");
+}
+
+function playSoundTone(context, effectName) {
+  const effect = SOUND_EFFECTS[effectName];
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
+  const startTime = context.currentTime;
+  const endTime = startTime + effect.duration;
+  oscillator.type = effect.waveform;
+  oscillator.frequency.setValueAtTime(effect.frequency, startTime);
+  gain.gain.setValueAtTime(0.0001, startTime);
+  gain.gain.exponentialRampToValueAtTime(effect.volume, startTime + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, endTime);
+  oscillator.connect(gain);
+  gain.connect(context.destination);
+  oscillator.start(startTime);
+  oscillator.stop(endTime);
+}
+
+function playSoundEffect(effectName) {
+  if (!state.soundEnabled) return;
+  const AudioContextConstructor = getAudioContextConstructor();
+  if (!AudioContextConstructor) {
+    reportAudioUnavailable(new Error("Web Audio API is unavailable in this browser."));
+    return;
+  }
+
+  try {
+    if (!state.audioContext) state.audioContext = new AudioContextConstructor();
+    const context = state.audioContext;
+    if (context.state === "running") {
+      playSoundTone(context, effectName);
+      return;
+    }
+    context.resume()
+      .then(() => {
+        if (state.soundEnabled) playSoundTone(context, effectName);
+      })
+      .catch(reportAudioUnavailable);
+  } catch (error) {
+    reportAudioUnavailable(error);
+  }
+}
+
 function awardPoints(points) {
   state.score += points;
   if (state.score > state.bestScore) {
@@ -1796,6 +1944,7 @@ function updateTimedControls() {
   updateInstructionControls();
   updateScanControls();
   updateLevelResources();
+  updateMotionControls();
 }
 
 function updateGameTimer() {
@@ -2013,6 +2162,16 @@ elements.magneticSwitch.addEventListener("click", toggleMagneticHazard);
 elements.levelFourMagneticSwitch.addEventListener("click", toggleLevelFourMagneticHazard);
 elements.laserGateSwitch.addEventListener("click", toggleLaserGate);
 elements.restartGameButton.addEventListener("click", () => window.location.reload());
+elements.soundToggle.addEventListener("click", () => {
+  state.soundEnabled = !state.soundEnabled;
+  state.soundUnavailableMessage = "";
+  updateSoundControls();
+  saveSoundPreference();
+  appendLog(`Sound effects switched ${state.soundEnabled ? "ON" : "OFF"}`, "info");
+  if (state.soundEnabled) playSoundEffect("toggle");
+});
+elements.speedOneButton.addEventListener("click", () => setMovementSpeed(1));
+elements.speedTwoButton.addEventListener("click", () => setMovementSpeed(2));
 
 elements.instructionList.addEventListener("click", event => {
   const button = event.target.closest("[data-command-index]");
@@ -2041,6 +2200,7 @@ elements.instructionList.addEventListener("click", event => {
       : `L${state.activeIndex + 1} instruction line ${index + 1} deselected`,
     "info"
   );
+  if (line.selected) playSoundEffect("selection");
 });
 
 elements.instructionReplacement.addEventListener("change", updateInstructionControls);
@@ -2078,6 +2238,13 @@ elements.editor.addEventListener("keydown", event => {
 });
 
 state.bestScore = loadBestScore();
+state.soundEnabled = loadSoundPreference();
+if (state.soundEnabled && !getAudioContextConstructor()) {
+  reportAudioUnavailable(new Error("Web Audio API is unavailable in this browser."));
+} else {
+  updateSoundControls();
+}
+updateMotionControls();
 updateScoreboard();
 renderCase();
 appendLog("Console initialized · simulation link active", "success");

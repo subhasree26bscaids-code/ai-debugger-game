@@ -10,11 +10,11 @@ execution steps, and collisions with severity labels; new entries fade in
 briefly without changing the layout. The bot idles with a cyan pulse and
 traverses the route after diagnostics pass. The instruction runner animates
 commands in order; press R or use Run program to preview a sequence before or
-after patching. Swept collision checks
-stop DEBUG BOT at barriers, active hazards, or the bay boundary during both
-program movement and diagnostic route previews, and record the reason in the
-system log. Reset program returns the bot to the start so the sequence can be
-retried. Each L1-L4 instruction program has five commands and one faulty line.
+after patching. Swept collision checks stop DEBUG BOT at barriers, active
+hazards, or the bay boundary during both program movement and diagnostic route
+previews, and record the reason in the system log. Reset program returns the
+bot to the start so the sequence can be retried. Each L1-L4 instruction
+program has five commands and one faulty line.
 Choose the exact replacement from the command list; unrelated and incorrect
 patches are rejected. A correct patch awards points once per level, then the
 program can be executed with east, north, south, boost-east, and west commands.
@@ -62,6 +62,15 @@ by a collision. When time expires, gameplay controls are disabled. Best score
 is saved in the browser's local storage and remains available after reloading.
 The game-over screen also appears when Level 2's final debug attempt fails;
 restart it to begin a fresh session.
+
+## Sound and movement speed
+
+Sound effects are optional and OFF by default. The ON/OFF preference is saved
+locally, and short tones are generated with the browser's Web Audio API. If
+audio is unavailable, sound switches back OFF and the system log explains why.
+The 1x/2x control scales only robot movement and route-preview animation;
+timers, scans, and scoring are unchanged. Speed controls are locked while the
+robot is moving.
 
 ## Run it
 
