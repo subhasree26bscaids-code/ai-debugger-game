@@ -1674,9 +1674,23 @@ function updateEditorLines() {
   elements.lineCount.textContent = `${count} LINE${count === 1 ? "" : "S"}`;
 }
 
+function handleEditorInput() {
+  updateEditorLines();
+  state.checks = null;
+  renderTests(null);
+  updateDiagnosticsButton(false);
+  setFeedback("Source changed. Run diagnostics again to check the edited code.", "");
+  elements.coachMessage.textContent = "Source diagnostics run locally and do not change the instruction program.";
+}
+
 function setFeedback(message, kind) {
   elements.feedback.textContent = message;
   elements.feedback.className = `feedback${kind ? ` is-${kind}` : ""}`;
+}
+
+function updateDiagnosticsButton(passed) {
+  const shortcut = passed ? "ALL CHECKS GREEN" : "CTRL + ENTER";
+  elements.runButton.innerHTML = `<span class="play-icon" aria-hidden="true"></span>Run diagnostics<span class="button-shortcut">${shortcut}</span>`;
 }
 
 function setViewportState(message, kind) {
@@ -1745,7 +1759,7 @@ function renderCase() {
   elements.hintButton.innerHTML = '<span class="spark-icon" aria-hidden="true">+</span>Request patch hint';
   elements.hintButton.disabled = program.solved;
   elements.runButton.textContent = "";
-  elements.runButton.innerHTML = '<span class="play-icon" aria-hidden="true"></span>Run diagnostics<span class="button-shortcut">CTRL + ENTER</span>';
+  updateDiagnosticsButton(false);
   setFeedback(
     program.solved ? "Level clear. The correct instruction patch is locked in." : "Review the routine, then replace the marked faulty instruction.",
     program.solved ? "success" : ""
@@ -2090,7 +2104,7 @@ function runDiagnostics() {
     elements.coachMessage.textContent = levelSolved
       ? "All source checks are green. The corrected instruction sequence is ready to run."
       : "Source checks are separate from the instruction patch. Correct the marked command to earn level points.";
-    elements.runButton.innerHTML = '<span class="play-icon" aria-hidden="true"></span>Run diagnostics<span class="button-shortcut">ALL CHECKS GREEN</span>';
+    updateDiagnosticsButton(true);
     setViewportState(levelSolved ? "DIAGNOSTICS PASS / PATCH ACCEPTED" : "DIAGNOSTICS PASS / PATCH REQUIRED", "complete");
     appendLog(`L${state.activeIndex + 1} source diagnostics passed`, "success");
     animateBayRun();
@@ -2106,6 +2120,7 @@ function runDiagnostics() {
   state.streak = 0;
   updateScoreboard();
   const remaining = item.tests.length - passed;
+  updateDiagnosticsButton(false);
   setFeedback(`${remaining} check${remaining === 1 ? "" : "s"} still failing. Review the interlocks and patch again.`, "error");
   elements.coachMessage.textContent = "The system log recorded the blocked patch. Check each interlock before retrying.";
   setViewportState("PATCH BLOCKED / CHECK INTERLOCKS", "alert");
@@ -2146,14 +2161,30 @@ function resetCase() {
   const item = activeCase();
   elements.editor.value = program.solved ? item.patchedStarter || item.starter : item.starter;
   state.checks = null;
-  elements.coachMessage.textContent = state.activeIndex === 1
-    ? "Level reset. M-01 is active, switch uses are restored, and remaining run attempts are preserved."
-    : state.activeIndex === 3
-      ? "Level reset. M-04 and G-04 are active again; the accepted instruction patch is preserved."
-      : "Code reset. Take another look and patch the underlying logic.";
-  setFeedback(state.activeIndex === 1 || state.activeIndex === 3
-    ? "Hazards restored to their active states. Check each switch before running."
-    : "Original code restored. Run diagnostics when you're ready.", "");
+  elements.coachMessage.textContent = program.solved
+    ? state.activeIndex === 1
+      ? "Level reset. The accepted patch remains; M-01 is active, switch charges are restored, and remaining run attempts are preserved."
+      : state.activeIndex === 3
+        ? "Level reset. The accepted patch remains; M-04 and G-04 are active again."
+        : "Accepted patch preserved. DEBUG BOT is back at the start; repeat runs cannot duplicate rewards."
+    : state.activeIndex === 1
+      ? "Level reset. M-01 is active, switch uses are restored, and remaining run attempts are preserved."
+      : state.activeIndex === 3
+        ? "Level reset. M-04 and G-04 are active again. Patch line 3 before running."
+        : "Code reset. Take another look and patch the underlying logic.";
+  updateDiagnosticsButton(false);
+  setFeedback(
+    program.solved
+      ? state.activeIndex === 1
+        ? "Accepted patch preserved. M-01 is active again; switch charges are restored."
+        : state.activeIndex === 3
+          ? "Accepted patch preserved. Both hazards are active again; switch them off before running."
+          : "Accepted patch preserved. Run diagnostics when you are ready."
+      : state.activeIndex === 1 || state.activeIndex === 3
+        ? "Hazards restored to their active states. Check each switch before running."
+        : "Original code restored. Run diagnostics when you're ready.",
+    ""
+  );
   setViewportState(
     state.activeIndex === 1 ? "MAGNETIC FLOOR ACTIVE / RUNS LOCKED"
       : state.activeIndex === 3 ? "DUAL HAZARD INTERLOCK / RUN LOCKED"
@@ -2196,7 +2227,7 @@ elements.levelTabs.addEventListener("keydown", event => {
   appendLog(`L${nextIndex + 1} program loaded · ${activeCase().file}`, "info");
 });
 
-elements.editor.addEventListener("input", updateEditorLines);
+elements.editor.addEventListener("input", handleEditorInput);
 elements.runButton.addEventListener("click", runDiagnostics);
 elements.hintButton.addEventListener("click", revealHint);
 elements.scanButton.addEventListener("click", scanForBug);

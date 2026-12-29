@@ -1,99 +1,111 @@
-# G0462 Robotics Debug Console
+# G0462 AI Debugger
 
-A browser-based robotics console and debugging game built with HTML, CSS, and
-vanilla JavaScript. It includes a responsive BAY-01 workcell viewpoint, L1-L4
-program tabs, editable robot routines, patch controls, interlock checks, and a
-live system log. The test bay is drawn on a responsive high-DPI canvas with a
-grid, glowing DEBUG BOT start marker, barriers, cell-by-cell route, and exit
-dock. The system log records instruction selections, scans, patch attempts,
-execution steps, and collisions with severity labels; new entries fade in
-briefly without changing the layout. The bot idles with a cyan pulse and
-traverses the route after diagnostics pass. The instruction runner animates
-commands in order; press R or use Run program to preview a sequence before or
-after patching. Swept collision checks stop DEBUG BOT at barriers, active
-hazards, or the bay boundary during both program movement and diagnostic route
-previews, and record the reason in the system log. Reset program returns the
-bot to the start so the sequence can be retried. Each L1-L4 instruction
-program has five commands and one faulty line.
-Choose the exact replacement from the command list; unrelated and incorrect
-patches are rejected. A correct patch awards points once per level, then the
-program can be executed with east, north, south, boost-east, and west commands.
-Use Scan bug or press H for one animated, level-specific suspect-line scan per
-level. The scan offers a non-spoiler hint and remains marked as used after
-resetting or revisiting that level.
-No game engine, build step, or paid API is required.
+G0462 is an offline robotics-debugging game built with HTML, CSS, and vanilla
+JavaScript. Inspect and patch DEBUG BOT's five-line program in the BAY-01
+console, then run the corrected route through four increasingly difficult
+workcells.
 
-Level 1 is a beginner corridor: inspect the five-command route, patch its
-single faulty turn, and run the corrected program to reach the exit around
-one barrier.
+## Objective
 
-Level 2 adds the M-01 magnetic floor and a new five-step route. The floor
-switch has five uses; each toggle consumes one. Program runs stay locked while
-the magnetic field is active. Once it is disabled, the player has two debug
-attempts; a run blocked by the active field does not consume an attempt.
-Switch state persists when changing levels. Resetting Level 2 restores M-01 to
-active and its five switch uses; remaining debug attempts are preserved.
-The final run remains playable; if it fails, the session ends with a game-over
-screen.
+Find the faulty instruction in each level, replace it with the correct
+command, and guide DEBUG BOT safely to the exit dock. Complete all four levels
+before the 12-minute timer expires. Level 4 unlocks after Level 3 is patched
+and completed.
 
-Level 3 is a longer barrier slalom with four obstacles. Its faulty second
-instruction boosts past the launch lane, so the following boost collides with
-B-04. Patch line 2 from BOOST EAST to MOVE EAST, then run the complete route
-through the narrow gap to dock D-03. BOOST EAST moves three cells at twice the
-normal per-cell speed, checking each cell for collisions. Level 4 stays locked
-until the patched Level 3 route safely reaches its exit.
+## Controls
 
-Level 4 is the final diagnostic course: a five-command slalom through five
-barriers, magnetic floor M-04, and laser gate G-04. Each hazard has its own
-reversible switch. The program cannot run until both hazards are off and line 3
-is patched from MOVE NORTH to MOVE SOUTH. Switch states remain set while
-changing levels; resetting Level 4 restores both hazards to active. Unsafe
-diagnostic previews and program runs are blocked while any route hazard is on.
+| Action | Control |
+| --- | --- |
+| Select an instruction | Click its numbered line |
+| Patch a fault | Choose a replacement command, then select **Apply patch** |
+| Run the robot program | Select **Run program** or press `R` |
+| Check source diagnostics and preview the route | Select **Run diagnostics**, press `Ctrl+Enter`, or press `Cmd+Enter` on macOS |
+| Scan for a suspected bug | Select **Scan bug** or press `H`; one scan is available per level |
+| Request a debugging hint | Select **Request patch hint** |
+| Reset the current level | Select the reset icon next to the patch controls |
+| Change movement animation speed | Select `1x` or `2x` in the header; speed controls lock while DEBUG BOT moves |
+| Toggle sound effects | Select **SOUND ON/OFF** in the header |
+| Start a fresh session | Select **Restart game** on a result screen, or choose **Menu** then **Start new game** |
 
-## Timer and scoring
+Keyboard shortcuts are ignored while typing in the code editor or another
+text-entry control. `Run diagnostics` checks source patterns and previews the
+route; it does not execute submitted code. The program runner executes the
+five grid commands in order. `BOOST EAST` travels three cells at its built-in
+2x command speed; the header speed setting changes animation timing only.
 
-The 12-minute timer starts with the first gameplay action (selecting an
-instruction, scanning, requesting a hint, attempting a patch, or running the
-program); source diagnostics do not start it. A correct patch awards 100
-points once per level, and completing a patched level awards 200 points once.
-Clearing all four levels awards one additional point for each second remaining.
-Debug cycles count non-empty program-run attempts, including attempts stopped
-by a collision. When time expires, gameplay controls are disabled. Best score
-is saved in the browser's local storage and remains available after reloading.
-The Game Over result appears when time expires or Level 2's final debug attempt
-fails; other failed runs remain retryable. Clearing Level 4 shows Mission
-Complete with the final score, completed levels, and result reason.
+## Levels
 
-Restart begins a fresh L1 session immediately. Menu opens the main menu, where
-Start new game begins a clean session. Session progress, attempts, switches,
-scans, and timer reset; the locally saved best score and sound preference are
-preserved.
+- **L1 - Beginner corridor:** Patch the faulty turn and navigate around the
+  barrier.
+- **L2 - Magnetic floor:** Disable M-01 before running. The switch has five
+  uses, and the level allows two program-run attempts. A blocked run does not
+  consume an attempt.
+- **L3 - Barrier slalom:** Patch the faulty boost and use the three-cell boost
+  command to reach the exit through the barrier course.
+- **L4 - Final diagnostics:** Disable both M-04 and the G-04 laser gate, patch
+  the faulty turn, and run the final route. Both interlocks must be off before
+  the program can run.
 
-## Sound and movement speed
+Resetting a level returns DEBUG BOT to its start. Accepted patches and earned
+points are kept. Scans remain used; resetting L2 restores its switch charges
+but preserves remaining run attempts. Resetting L4 turns both hazards back on.
 
-Sound effects are optional and OFF by default. The ON/OFF preference is saved
-locally, and short tones are generated with the browser's Web Audio API. If
-audio is unavailable, sound switches back OFF and the system log explains why.
-The 1x/2x control scales only robot movement and route-preview animation;
-timers, scans, and scoring are unchanged. Speed controls are locked while the
-robot is moving.
+## Timer, scoring, and results
 
-## Run it
+The 12-minute timer starts with the first gameplay action (selecting a line,
+scanning, requesting a hint, patching, or running the program). Source
+diagnostics do not start it. A correct patch awards 100 points once per level;
+completing a level awards 200 points once. Clearing all four levels awards
+one point per second remaining. Debug cycles count program-run attempts.
 
-Open `index.html` in a modern browser, or open the project folder in VS Code and
-use any local static server extension.
+The result screen appears after the final Level 4 route or a terminal failure:
+timer expiry or failure on Level 2's final attempt. Other failed runs can be
+reset and retried. Results show the final score, completed levels, and reason.
+Restart begins a clean L1 session immediately. Menu opens the main menu, where
+**Start new game** begins a clean session. Session progress and resources
+reset; the timer returns to 12 minutes and movement speed to 1x. The locally
+saved best score and sound preference are preserved.
 
-## Project layout
+## Project structure
 
 ```text
-index.html
-style.css
-game.js
-assets/
-  icons/
-    brand-mark.svg
+G0462 AI DEBUGGER GAME/
+|-- index.html
+|-- style.css
+|-- game.js
+|-- README.md
+`-- assets/
+    `-- icons/
+        `-- brand-mark.svg
 ```
 
-Edit the code in each case and use Run diagnostics to inspect the source. The
-console checks source patterns without executing submitted code. Patch hints,
-instruction validation, scoring, and log events run locally in the browser.
+- `index.html` contains the console, game HUD, controls, and result dialogs.
+- `style.css` provides the responsive dark robotics-console theme.
+- `game.js` contains the levels, canvas simulation, patching, scoring, hazards,
+  audio, and game-state logic.
+- `assets/icons/brand-mark.svg` is the local console icon.
+
+## Run the game
+
+**Open the HTML file directly**
+
+1. Open the project folder in File Explorer or VS Code.
+2. Open `index.html` in a modern browser (or double-click it in File Explorer).
+
+**Use VS Code Live Server**
+
+1. Open the project folder in VS Code.
+2. If needed, install the free **Live Server** extension.
+3. Right-click `index.html` and select **Open with Live Server**.
+
+The game needs no package installation, build step, game engine, paid API, or
+network connection. The console and simulation run locally in the browser.
+Best score and sound preference are stored in browser local storage.
+
+## Implementation notes
+
+The BAY-01 workcell is drawn on a responsive high-DPI canvas. Collision checks
+stop DEBUG BOT at barriers, active hazards, or the bay boundary and record the
+reason in the system log. Program diagnostics use local source-pattern checks;
+they do not evaluate arbitrary editor contents. Web Audio tones are optional
+and sound automatically switches off if audio is unavailable.
