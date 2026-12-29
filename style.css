@@ -758,6 +758,20 @@ h2 {
   background: #13272e;
 }
 
+.instruction-line.is-fault:not(.is-selected):not(.is-error) {
+  border-color: #70434a;
+  border-left-color: var(--red);
+  background: #261b22;
+}
+
+.instruction-line.is-fault:not(.is-selected) .instruction-state {
+  color: var(--red);
+}
+
+.instruction-line.is-correct:not(.is-selected) .instruction-state {
+  color: #77959a;
+}
+
 .instruction-line.is-selected {
   color: #d4f8f5;
   border-color: #4cbfc1;
@@ -785,6 +799,14 @@ h2 {
   border-color: #75414a;
   border-left-color: var(--red);
   background: #301e25;
+}
+
+.instruction-line.is-error {
+  color: #ffe1e2;
+  border-color: var(--red);
+  border-left-color: #ff5367;
+  background: #421f28;
+  box-shadow: 0 0 10px rgba(255, 83, 103, 0.14);
 }
 
 .instruction-number,
@@ -816,15 +838,39 @@ h2 {
 .is-executed .instruction-state { color: #7cf0bd; }
 .is-running .instruction-state { color: var(--cyan); }
 .is-blocked .instruction-state { color: var(--red); }
+.is-error .instruction-state { color: #ff9da4; }
 
 .instruction-actions {
   justify-content: flex-start;
   margin-top: 8px;
 }
 
+.replacement-select {
+  min-width: 145px;
+  min-height: 28px;
+  flex: 1 1 auto;
+  padding: 0 7px;
+  color: #b8d5d8;
+  border: 1px solid #31515a;
+  border-radius: 2px;
+  background: #0d1b22;
+  font-family: var(--mono);
+  font-size: 8px;
+}
+
+.replacement-select:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.replacement-select:disabled {
+  opacity: 0.46;
+}
+
 .instruction-button {
   min-height: 28px;
   padding: 0 9px;
+  white-space: nowrap;
   color: #a9dfe1;
   border: 1px solid #31545c;
   border-radius: 2px;
@@ -1442,6 +1488,14 @@ a:focus-visible {
 
   .action-row {
     flex-wrap: wrap;
+  }
+
+  .instruction-actions {
+    flex-wrap: wrap;
+  }
+
+  .replacement-select {
+    flex-basis: 100%;
   }
 
   .primary-button {

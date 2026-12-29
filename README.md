@@ -5,10 +5,12 @@ vanilla JavaScript. It includes a responsive BAY-01 workcell viewpoint, L1-L4
 program tabs, editable robot routines, patch controls, interlock checks, and a
 live system log. The test bay is drawn on a responsive high-DPI canvas with a
 grid, glowing DEBUG BOT start marker, barriers, cell-by-cell route, and exit
-dock. The bot idles with a cyan pulse and traverses the route after a patch
-passes. Its five instruction lines can be selected, patched, and executed with
-east, north, south, boost-east, and west grid commands. No game engine, build
-step, or paid API is required.
+dock. The bot idles with a cyan pulse and traverses the route after diagnostics
+pass. Each L1-L4 instruction program has five commands and one faulty line.
+Choose the exact replacement from the command list; unrelated and incorrect
+patches are rejected. A correct patch awards points once per level, then the
+program can be executed with east, north, south, boost-east, and west commands.
+No game engine, build step, or paid API is required.
 
 ## Run it
 
@@ -26,6 +28,6 @@ assets/
     brand-mark.svg
 ```
 
-Edit the code in each case and run the built-in static checks to find the
-expected fix. The console checks source patterns without executing submitted
-code. Patch hints and log events run locally in the browser.
+Edit the code in each case and run the built-in static checks to inspect its
+source. The console checks source patterns without executing submitted code.
+Patch hints, instruction validation, and log events run locally in the browser.

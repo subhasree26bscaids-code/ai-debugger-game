@@ -109,10 +109,18 @@
               </div>
               <div id="instruction-list" class="instruction-list" aria-label="Selectable robot instructions"></div>
               <div class="instruction-actions">
-                <button id="patch-instructions" class="instruction-button" type="button" disabled>Patch selected</button>
-                <button id="execute-instructions" class="instruction-button execute-button" type="button" disabled>Execute patched</button>
+                <select id="instruction-replacement" class="replacement-select" aria-label="Replacement instruction" disabled>
+                  <option value="">Choose replacement...</option>
+                  <option value="MOVE EAST">MOVE EAST</option>
+                  <option value="MOVE NORTH">MOVE NORTH</option>
+                  <option value="MOVE SOUTH">MOVE SOUTH</option>
+                  <option value="BOOST EAST">BOOST EAST</option>
+                  <option value="MOVE WEST">MOVE WEST</option>
+                </select>
+                <button id="patch-instructions" class="instruction-button" type="button" disabled>Apply patch</button>
+                <button id="execute-instructions" class="instruction-button execute-button" type="button" disabled>Run program</button>
               </div>
-              <p id="instruction-feedback" class="instruction-feedback" role="status" aria-live="polite">Select one or more lines, patch them, then execute the sequence.</p>
+              <p id="instruction-feedback" class="instruction-feedback" role="status" aria-live="polite">Select the faulty line, choose its correct replacement, and apply the patch.</p>
             </section>
 
             <div class="patch-header"><span class="eyebrow">PATCH CONTROLS</span><span class="patch-mode"><i></i> MANUAL OVERRIDE</span></div>

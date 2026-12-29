@@ -93,6 +93,29 @@ const ROBOT_COMMANDS = [
   { name: "MOVE WEST", dx: -1, dy: 0, cells: 1 }
 ];
 
+const INSTRUCTION_PROGRAMS = [
+  {
+    commands: ["MOVE EAST", "MOVE WEST", "MOVE NORTH", "MOVE SOUTH", "MOVE WEST"],
+    incorrectIndex: 1,
+    correctReplacement: "MOVE EAST"
+  },
+  {
+    commands: ["MOVE NORTH", "MOVE EAST", "MOVE NORTH", "MOVE WEST", "MOVE NORTH"],
+    incorrectIndex: 2,
+    correctReplacement: "MOVE SOUTH"
+  },
+  {
+    commands: ["MOVE SOUTH", "MOVE EAST", "MOVE NORTH", "MOVE EAST", "MOVE SOUTH"],
+    incorrectIndex: 3,
+    correctReplacement: "MOVE WEST"
+  },
+  {
+    commands: ["MOVE EAST", "MOVE NORTH", "MOVE SOUTH", "MOVE WEST", "MOVE EAST"],
+    incorrectIndex: 0,
+    correctReplacement: "BOOST EAST"
+  }
+];
+
 const state = {
   activeIndex: 0,
   completed: new Set(),
@@ -109,14 +132,26 @@ const state = {
   executionQueue: [],
   activeInstructionIndex: null,
   remainingCommandSteps: 0,
-  instructions: ROBOT_COMMANDS.map(() => ({
-    selected: false,
-    patched: false,
-    executed: false,
-    running: false,
-    blocked: false
-  }))
+  levelPrograms: INSTRUCTION_PROGRAMS.map(program => ({
+    initialCommands: [...program.commands],
+    incorrectIndex: program.incorrectIndex,
+    correctReplacement: program.correctReplacement,
+    solved: false,
+    pointsAwarded: false,
+    lines: program.commands.map((command, index) => ({
+      command,
+      incorrect: index === program.incorrectIndex,
+      selected: false,
+      patched: false,
+      executed: false,
+      running: false,
+      blocked: false,
+      wrongAttempt: false
+    }))
+  })),
+  instructions: null
 };
+state.instructions = state.levelPrograms[0].lines;
 
 const BAY_WIDTH = 960;
 const BAY_HEIGHT = 540;
@@ -185,6 +220,7 @@ const elements = {
   instructionList: document.querySelector("#instruction-list"),
   instructionCount: document.querySelector("#instruction-count"),
   instructionFeedback: document.querySelector("#instruction-feedback"),
+  instructionReplacement: document.querySelector("#instruction-replacement"),
   patchInstructionsButton: document.querySelector("#patch-instructions"),
   executeInstructionsButton: document.querySelector("#execute-instructions"),
   systemLog: document.querySelector("#system-log"),
@@ -496,6 +532,11 @@ function isRobotCellInBounds(position) {
 }
 
 function stopInstructionSequence() {
+  cancelInstructionSequence();
+  renderInstructions();
+}
+
+function cancelInstructionSequence() {
   if (state.activeInstructionIndex !== null) {
     state.instructions[state.activeInstructionIndex].running = false;
   }
@@ -503,12 +544,11 @@ function stopInstructionSequence() {
   state.executionQueue = [];
   state.remainingCommandSteps = 0;
   state.currentMove = null;
-  renderInstructions();
 }
 
 function startNextCommandCell(time) {
   const index = state.activeInstructionIndex;
-  const command = ROBOT_COMMANDS[index];
+  const command = ROBOT_COMMANDS.find(item => item.name === state.instructions[index].command);
   const destination = {
     x: state.robotPosition.x + command.dx * ROBOT_CELL_SIZE,
     y: state.robotPosition.y + command.dy * ROBOT_CELL_SIZE
@@ -543,14 +583,14 @@ function startNextCommandCell(time) {
 
 function startNextInstruction(time) {
   if (state.executionQueue.length === 0) {
-    setInstructionFeedback("All patched instructions executed.", "success");
+    setInstructionFeedback("All program instructions executed.", "success");
     setViewportState("INSTRUCTION SEQUENCE COMPLETE", "complete");
     appendLog("Instruction sequence complete · Bay 01 clear", "success");
     return;
   }
 
   const index = state.executionQueue.shift();
-  const command = ROBOT_COMMANDS[index];
+  const command = ROBOT_COMMANDS.find(item => item.name === state.instructions[index].command);
   state.activeInstructionIndex = index;
   state.remainingCommandSteps = command.cells;
   state.instructions[index].running = true;
@@ -570,7 +610,7 @@ function finishCurrentCommandCell(time) {
   }
 
   const index = state.activeInstructionIndex;
-  const command = ROBOT_COMMANDS[index];
+  const command = ROBOT_COMMANDS.find(item => item.name === state.instructions[index].command);
   state.instructions[index].running = false;
   state.instructions[index].executed = true;
   state.activeInstructionIndex = null;
@@ -586,43 +626,84 @@ function advanceCommandMotion(time) {
 }
 
 function patchSelectedInstructions() {
-  const selected = state.instructions.filter(line => line.selected);
-  if (selected.length === 0) {
-    setInstructionFeedback("Select at least one instruction line to patch.", "error");
+  const selectedIndex = state.instructions.findIndex(line => line.selected);
+  if (selectedIndex < 0) {
+    setInstructionFeedback("Select the faulty instruction line first.", "error");
+    return;
+  }
+  const program = state.levelPrograms[state.activeIndex];
+  if (program.solved) {
+    setInstructionFeedback("This level is already patched. No additional points awarded.", "success");
+    return;
+  }
+  const line = state.instructions[selectedIndex];
+  const replacement = elements.instructionReplacement.value;
+  if (!replacement) {
+    setInstructionFeedback("Choose a replacement command before applying the patch.", "error");
+    return;
+  }
+  if (selectedIndex !== program.incorrectIndex) {
+    line.wrongAttempt = true;
+    renderInstructions();
+    setInstructionFeedback("Patch rejected: this line is already correct. No points awarded.", "error");
+    appendLog(`Unrelated patch rejected · L${state.activeIndex + 1} line ${selectedIndex + 1}`, "error");
+    return;
+  }
+  if (replacement !== program.correctReplacement) {
+    line.wrongAttempt = true;
+    renderInstructions();
+    setInstructionFeedback(`Patch rejected: ${replacement} is not the required command. No points awarded.`, "error");
+    appendLog(`Incorrect replacement rejected · L${state.activeIndex + 1} line ${selectedIndex + 1}`, "error");
     return;
   }
 
-  state.instructions.forEach(line => {
-    if (!line.selected) return;
-    line.selected = false;
-    line.patched = true;
-    line.executed = false;
-    line.blocked = false;
-  });
+  line.command = replacement;
+  line.incorrect = false;
+  line.selected = false;
+  line.patched = true;
+  line.executed = false;
+  line.blocked = false;
+  line.wrongAttempt = false;
+  program.solved = true;
+  stopBayAnimation();
+  state.robotMode = "grid";
+  state.robotPosition = { ...BAY_ROUTE[0], angle: 0 };
+  state.robotProgress = 0;
+  if (!program.pointsAwarded) {
+    program.pointsAwarded = true;
+    state.score += 100;
+  }
+  state.completed.add(activeCase().id);
+  elements.instructionReplacement.value = "";
   renderInstructions();
-  setInstructionFeedback(`${selected.length} instruction line${selected.length === 1 ? "" : "s"} patched and ready to execute.`, "success");
-  appendLog(`${selected.length} instruction line${selected.length === 1 ? "" : "s"} patched`, "success");
+  updateScoreboard();
+  renderLevelTabs();
+  setInstructionFeedback("Correct replacement accepted. +100 points. Run the program to execute the patched sequence.", "success");
+  setViewportState("PATCH ACCEPTED / PROGRAM READY", "complete");
+  appendLog(`L${state.activeIndex + 1} line ${selectedIndex + 1} patched correctly · +100 points`, "success");
 }
 
 function executePatchedInstructions() {
   if (state.activeInstructionIndex !== null) return;
-  const queue = state.instructions
-    .map((line, index) => line.patched && !line.executed && !line.blocked ? index : -1)
-    .filter(index => index >= 0);
+  const program = state.levelPrograms[state.activeIndex];
+  if (!program.solved) {
+    setInstructionFeedback("Apply the correct replacement before running this program.", "error");
+    return;
+  }
+  const queue = state.instructions.map((line, index) => line.executed ? -1 : index).filter(index => index >= 0);
   if (queue.length === 0) {
-    setInstructionFeedback("Patch one or more instruction lines before execution.", "error");
+    setInstructionFeedback("This sequence has already executed. Reset to run it again.", "success");
     return;
   }
 
-  if (state.robotMode === "route") {
-    state.robotPosition = getRobotPosition(state.robotProgress);
-    state.robotMode = "grid";
-    stopBayAnimation();
-  }
+  stopBayAnimation();
+  state.robotMode = "grid";
+  state.robotPosition = { ...BAY_ROUTE[0], angle: 0 };
+  state.robotProgress = 0;
   state.executionQueue = queue;
-  setInstructionFeedback(`Executing ${queue.length} patched line${queue.length === 1 ? "" : "s"} in order.`, "");
+  setInstructionFeedback(`Running ${queue.length} instruction line${queue.length === 1 ? "" : "s"} in order.`, "");
   setViewportState("INSTRUCTION SEQUENCE RUNNING", "");
-  appendLog(`Instruction sequence started · ${queue.length} patched line${queue.length === 1 ? "" : "s"}`, "info");
+  appendLog(`L${state.activeIndex + 1} program execution started`, "info");
   startNextInstruction(performance.now());
 }
 
@@ -643,32 +724,39 @@ function setInstructionFeedback(message, kind) {
 
 function updateInstructionControls() {
   const selected = state.instructions.filter(line => line.selected).length;
-  const patched = state.instructions.filter(line => line.patched && !line.executed && !line.blocked).length;
   const executed = state.instructions.filter(line => line.executed).length;
-  elements.instructionCount.textContent = `${selected} SEL · ${patched} PATCHED · ${executed} DONE`;
-  elements.patchInstructionsButton.disabled = selected === 0 || state.activeInstructionIndex !== null;
-  elements.executeInstructionsButton.disabled = patched === 0 || state.activeInstructionIndex !== null;
+  const program = state.levelPrograms[state.activeIndex];
+  const busy = state.activeInstructionIndex !== null;
+  elements.instructionCount.textContent = `${selected} / 5 SELECTED · ${executed} EXECUTED`;
+  elements.instructionReplacement.disabled = selected !== 1 || program.solved || busy;
+  elements.patchInstructionsButton.disabled = selected !== 1 || !elements.instructionReplacement.value || program.solved || busy;
+  elements.executeInstructionsButton.disabled = !program.solved || executed === state.instructions.length || busy;
 }
 
 function renderInstructions() {
-  elements.instructionList.innerHTML = ROBOT_COMMANDS.map((command, index) => {
-    const line = state.instructions[index];
+  const program = state.levelPrograms[state.activeIndex];
+  elements.instructionList.innerHTML = state.instructions.map((line, index) => {
     const status = line.running ? "EXECUTING"
+      : line.wrongAttempt ? "ERROR"
       : line.blocked ? "BLOCKED"
         : line.executed ? "EXECUTED"
           : line.patched ? "PATCHED"
-            : line.selected ? "SELECTED" : "READY";
+            : line.selected ? "SELECTED"
+              : line.incorrect ? "FAULT" : "VALID";
     const classes = [
       "instruction-line",
+      line.incorrect && "is-fault",
+      !line.incorrect && "is-correct",
       line.selected && "is-selected",
       line.patched && "is-patched",
       line.running && "is-running",
       line.executed && "is-executed",
-      line.blocked && "is-blocked"
+      line.blocked && "is-blocked",
+      line.wrongAttempt && "is-error"
     ].filter(Boolean).join(" ");
-    return `<button class="${classes}" type="button" data-command-index="${index}" aria-pressed="${line.selected}" aria-label="Instruction ${index + 1}: ${command.name}, ${status}"${line.executed || line.running ? " disabled" : ""}>
+    return `<button class="${classes}" type="button" data-command-index="${index}" aria-pressed="${line.selected}" aria-label="Instruction ${index + 1}: ${line.command}, ${status}"${program.solved || line.executed || line.running ? " disabled" : ""}>
       <span class="instruction-number">${String(index + 1).padStart(2, "0")}</span>
-      <code class="instruction-command">${command.name}</code>
+      <code class="instruction-command">${line.command}</code>
       <span class="instruction-state">${status}</span>
     </button>`;
   }).join("");
@@ -676,19 +764,28 @@ function renderInstructions() {
 }
 
 function resetInstructionProgram() {
-  state.instructions = ROBOT_COMMANDS.map(() => ({
+  const program = state.levelPrograms[state.activeIndex];
+  program.lines = program.initialCommands.map((command, index) => ({
+    command: program.solved && index === program.incorrectIndex ? program.correctReplacement : command,
+    incorrect: !program.solved && index === program.incorrectIndex,
     selected: false,
-    patched: false,
+    patched: program.solved && index === program.incorrectIndex,
     executed: false,
     running: false,
-    blocked: false
+    blocked: false,
+    wrongAttempt: false
   }));
+  state.instructions = program.lines;
   state.executionQueue = [];
   state.activeInstructionIndex = null;
   state.remainingCommandSteps = 0;
   state.currentMove = null;
+  elements.instructionReplacement.value = "";
   renderInstructions();
-  setInstructionFeedback("Select one or more lines, patch them, then execute the sequence.", "");
+  setInstructionFeedback(
+    program.solved ? "Correct patch preserved. Sequence reset; points cannot be earned twice for this level." : "Select the faulty line, choose its correct replacement, and apply the patch.",
+    program.solved ? "success" : ""
+  );
 }
 
 function renderLevelTabs() {
@@ -756,11 +853,15 @@ function appendLog(message, type) {
 
 function renderCase() {
   const item = activeCase();
+  const program = state.levelPrograms[state.activeIndex];
+  cancelInstructionSequence();
   stopBayAnimation();
   state.robotMode = "grid";
   state.robotPosition = { ...BAY_ROUTE[0], angle: 0 };
   state.robotProgress = 0;
-  resetInstructionProgram();
+  state.instructions = program.lines;
+  elements.instructionReplacement.value = "";
+  renderInstructions();
   drawBay();
   state.checks = null;
   elements.caseId.textContent = `L${state.activeIndex + 1}`;
@@ -771,14 +872,14 @@ function renderCase() {
   elements.editor.value = item.starter;
   elements.coachMessage.textContent = "Read the function carefully. I'll give you a nudge if you need one.";
   elements.hintButton.innerHTML = '<span class="spark-icon" aria-hidden="true">+</span>Request patch hint';
-  elements.hintButton.disabled = state.completed.has(item.id);
+  elements.hintButton.disabled = program.solved;
   elements.runButton.textContent = "";
   elements.runButton.innerHTML = '<span class="play-icon" aria-hidden="true"></span>Run diagnostics<span class="button-shortcut">CTRL + ENTER</span>';
   setFeedback(
-    state.completed.has(item.id) ? "Level clear. Re-run diagnostics or select another level." : "Review the routine and run diagnostics when your patch is ready.",
-    state.completed.has(item.id) ? "success" : ""
+    program.solved ? "Level clear. The correct instruction patch is locked in." : "Review the routine, then replace the marked faulty instruction.",
+    program.solved ? "success" : ""
   );
-  setViewportState(state.completed.has(item.id) ? "LEVEL PATCH VALIDATED" : "READY FOR PATCH", state.completed.has(item.id) ? "complete" : "");
+  setViewportState(program.solved ? "LEVEL PATCH VALIDATED" : "FAULTY INSTRUCTION / PATCH REQUIRED", program.solved ? "complete" : "alert");
   updateEditorLines();
   renderTests(null);
   renderLevelTabs();
@@ -801,23 +902,17 @@ function runDiagnostics() {
 
   const passed = results.filter(Boolean).length;
   if (passed === item.tests.length) {
-    const isNewSolve = !state.completed.has(item.id);
-    if (isNewSolve) {
-      const hintCount = state.hintsUsed.get(item.id) || 0;
-      state.score += Math.max(40, 100 - hintCount * 20);
-      state.completed.add(item.id);
-      state.streak += 1;
-      updateScoreboard();
-      renderLevelTabs();
-    }
-    elements.hintButton.disabled = true;
-    setFeedback(isNewSolve ? "All checks passed. Patch accepted. Level clear." : "All checks passed. This level is already clear.", "success");
-    elements.coachMessage.textContent = isNewSolve
-      ? "Nice work. Interlocks are green. Select the next level when you're ready."
-      : "This patch is stable. Select another level whenever you're ready.";
+    const levelSolved = state.levelPrograms[state.activeIndex].solved;
+    setFeedback(
+      levelSolved ? "Source diagnostics passed. The instruction patch is accepted." : "Source diagnostics passed. Replace the marked faulty instruction to clear this level.",
+      "success"
+    );
+    elements.coachMessage.textContent = levelSolved
+      ? "All source checks are green. The corrected instruction sequence is ready to run."
+      : "Source checks are separate from the instruction patch. Correct the marked command to earn level points.";
     elements.runButton.innerHTML = '<span class="play-icon" aria-hidden="true"></span>Run diagnostics<span class="button-shortcut">ALL CHECKS GREEN</span>';
-    setViewportState("PATCH VALIDATED / BAY-01 CLEAR", "complete");
-    appendLog(`L${state.activeIndex + 1} patch validated · all interlocks green`, "success");
+    setViewportState(levelSolved ? "DIAGNOSTICS PASS / PATCH ACCEPTED" : "DIAGNOSTICS PASS / PATCH REQUIRED", "complete");
+    appendLog(`L${state.activeIndex + 1} source diagnostics passed`, "success");
     animateBayRun();
     return;
   }
@@ -896,15 +991,24 @@ elements.instructionList.addEventListener("click", event => {
   if (!button) return;
   const index = Number(button.dataset.commandIndex);
   const line = state.instructions[index];
-  if (!line || line.executed || line.running) return;
-  line.selected = !line.selected;
-  if (line.selected) line.blocked = false;
+  const program = state.levelPrograms[state.activeIndex];
+  if (!line || program.solved || line.executed || line.running) return;
+  const selecting = !line.selected;
+  state.instructions.forEach(instruction => {
+    instruction.selected = false;
+    instruction.wrongAttempt = false;
+  });
+  line.selected = selecting;
+  line.blocked = false;
+  elements.instructionReplacement.value = "";
   renderInstructions();
   setInstructionFeedback(
-    line.selected ? `${ROBOT_COMMANDS[index].name} selected.` : `${ROBOT_COMMANDS[index].name} deselected.`,
+    line.selected ? `Line ${index + 1} selected. Choose a replacement command.` : "No instruction line selected.",
     ""
   );
 });
+
+elements.instructionReplacement.addEventListener("change", updateInstructionControls);
 
 elements.editor.addEventListener("keydown", event => {
   if (event.key === "Tab") {
