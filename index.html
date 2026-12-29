@@ -127,6 +127,9 @@
             <div class="patch-header"><span class="eyebrow">PATCH CONTROLS</span><span class="patch-mode"><i></i> MANUAL OVERRIDE</span></div>
             <div class="action-row">
               <button id="run-button" class="primary-button" type="button"><span class="play-icon"></span>Run diagnostics<span class="button-shortcut">CTRL + ENTER</span></button>
+              <button id="scan-button" class="secondary-button scan-button" type="button" aria-keyshortcuts="H" title="One scan per level. Press H to scan.">
+                Scan bug <span class="button-shortcut">H</span><span id="scan-status" class="scan-status" aria-live="polite">READY</span>
+              </button>
               <button id="hint-button" class="secondary-button" type="button"><span class="spark-icon">+</span>Request patch hint</button>
               <button id="reset-button" class="icon-button" type="button" aria-label="Reset program" title="Reset program"><span aria-hidden="true">&#8635;</span></button>
             </div>

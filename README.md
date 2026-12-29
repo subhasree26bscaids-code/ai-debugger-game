@@ -14,6 +14,9 @@ retried. Each L1-L4 instruction program has five commands and one faulty line.
 Choose the exact replacement from the command list; unrelated and incorrect
 patches are rejected. A correct patch awards points once per level, then the
 program can be executed with east, north, south, boost-east, and west commands.
+Use Scan bug or press H for one animated, level-specific suspect-line scan per
+level. The scan offers a non-spoiler hint and remains marked as used after
+resetting or revisiting that level.
 No game engine, build step, or paid API is required.
 
 ## Run it

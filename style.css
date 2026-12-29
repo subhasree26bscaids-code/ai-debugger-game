@@ -816,6 +816,27 @@ h2 {
   box-shadow: 0 0 10px rgba(255, 83, 103, 0.14);
 }
 
+.instruction-line.is-scanning {
+  border-color: var(--cyan);
+  background: #17353e;
+  box-shadow: 0 0 12px rgba(102, 223, 241, 0.28);
+  animation: bug-scan-pulse 150ms ease-in-out;
+}
+
+.instruction-line.is-suspected:not(.is-selected):not(.is-blocked):not(.is-error) {
+  border-color: #806b3b;
+  border-left-color: var(--amber);
+  background: #302a1c;
+}
+
+.instruction-line.is-suspected:not(.is-selected):not(.is-blocked):not(.is-error) .instruction-state {
+  color: var(--amber);
+}
+
+@keyframes bug-scan-pulse {
+  50% { box-shadow: 0 0 18px rgba(102, 223, 241, 0.48); }
+}
+
 .instruction-number,
 .instruction-command,
 .instruction-state {
@@ -939,6 +960,10 @@ h2 {
   color: var(--teal);
 }
 
+.instruction-feedback.is-scan {
+  color: var(--amber);
+}
+
 .patch-header {
   display: flex;
   align-items: center;
@@ -1031,6 +1056,22 @@ h2 {
 .icon-button:hover {
   border-color: #4c8284;
   background: #1b343c;
+}
+
+.scan-button.is-used {
+  color: #83999d;
+  border-color: #34474b;
+}
+
+.scan-status {
+  color: var(--amber);
+  font-family: var(--mono);
+  font-size: 7px;
+  letter-spacing: 0.04em;
+}
+
+.scan-button.is-used .scan-status {
+  color: #89999b;
 }
 
 .secondary-button:disabled {
@@ -1548,5 +1589,11 @@ a:focus-visible {
 
   .page-footer {
     flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .instruction-line.is-scanning {
+    animation: none;
   }
 }

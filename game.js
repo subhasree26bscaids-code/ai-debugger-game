@@ -97,22 +97,26 @@ const INSTRUCTION_PROGRAMS = [
   {
     commands: ["MOVE EAST", "MOVE WEST", "MOVE NORTH", "MOVE SOUTH", "MOVE WEST"],
     incorrectIndex: 1,
-    correctReplacement: "MOVE EAST"
+    correctReplacement: "MOVE EAST",
+    scanHint: "Follow the first two movements from the start. The second one undoes the progress made by the first."
   },
   {
     commands: ["MOVE NORTH", "MOVE EAST", "MOVE NORTH", "MOVE WEST", "MOVE NORTH"],
     incorrectIndex: 2,
-    correctReplacement: "MOVE SOUTH"
+    correctReplacement: "MOVE SOUTH",
+    scanHint: "The transfer route should return toward the lower grid after reaching the middle. Check the direction of the marked move."
   },
   {
     commands: ["MOVE SOUTH", "MOVE EAST", "MOVE NORTH", "MOVE EAST", "MOVE SOUTH"],
     incorrectIndex: 3,
-    correctReplacement: "MOVE WEST"
+    correctReplacement: "MOVE WEST",
+    scanHint: "The safety route has reached the center row. Inspect whether the next move returns toward the start or continues away."
   },
   {
     commands: ["MOVE EAST", "MOVE NORTH", "MOVE SOUTH", "MOVE WEST", "MOVE EAST"],
     incorrectIndex: 0,
-    correctReplacement: "BOOST EAST"
+    correctReplacement: "BOOST EAST",
+    scanHint: "The precision route needs a longer opening advance before turning. Compare the marked instruction's travel distance with the gap ahead."
   }
 ];
 
@@ -132,13 +136,20 @@ const state = {
   executionQueue: [],
   activeInstructionIndex: null,
   remainingCommandSteps: 0,
+  scanRunning: false,
+  scanTimer: null,
+  scanLevelIndex: null,
+  scanTargetIndex: null,
   levelPrograms: INSTRUCTION_PROGRAMS.map(program => ({
     initialCommands: [...program.commands],
     incorrectIndex: program.incorrectIndex,
     correctReplacement: program.correctReplacement,
+    scanHint: program.scanHint,
     solved: false,
     pointsAwarded: false,
     executionHalted: false,
+    scanUsed: false,
+    suspectIndex: null,
     lines: program.commands.map((command, index) => ({
       command,
       incorrect: index === program.incorrectIndex,
@@ -227,6 +238,8 @@ const elements = {
   instructionReplacement: document.querySelector("#instruction-replacement"),
   patchInstructionsButton: document.querySelector("#patch-instructions"),
   executeInstructionsButton: document.querySelector("#execute-instructions"),
+  scanButton: document.querySelector("#scan-button"),
+  scanStatus: document.querySelector("#scan-status"),
   systemLog: document.querySelector("#system-log"),
   logBuffer: document.querySelector("#log-buffer"),
   runButton: document.querySelector("#run-button"),
@@ -788,6 +801,72 @@ function activeCase() {
   return cases[state.activeIndex];
 }
 
+function getScanFeedback(program) {
+  return `Scan result: line ${program.suspectIndex + 1} is suspected. ${program.scanHint}`;
+}
+
+function updateScanControls() {
+  const program = state.levelPrograms[state.activeIndex];
+  const busy = state.activeInstructionIndex !== null || state.scanRunning;
+  elements.scanButton.disabled = program.solved || program.scanUsed || busy;
+  elements.scanButton.classList.toggle("is-used", program.scanUsed);
+  elements.scanStatus.textContent = program.scanUsed ? "USED" : program.solved ? "CLEARED" : "READY";
+}
+
+function cancelBugScan() {
+  if (!state.scanRunning) return;
+  window.clearTimeout(state.scanTimer);
+  const levelIndex = state.scanLevelIndex;
+  const program = state.levelPrograms[levelIndex];
+  program.suspectIndex = state.scanTargetIndex;
+  state.scanRunning = false;
+  state.scanTimer = null;
+  state.scanLevelIndex = null;
+  state.scanTargetIndex = null;
+  elements.instructionList.querySelectorAll(".is-scanning").forEach(line => line.classList.remove("is-scanning"));
+  if (state.activeIndex === levelIndex) renderInstructions();
+  setInstructionFeedback(getScanFeedback(program), "scan");
+  appendLog(`Bug scan interrupted · L${levelIndex + 1} result retained`, "warn");
+  updateScanControls();
+  updateInstructionControls();
+}
+
+function scanForBug() {
+  const levelIndex = state.activeIndex;
+  const program = state.levelPrograms[levelIndex];
+  if (program.scanUsed || program.solved || state.activeInstructionIndex !== null || state.scanRunning) return;
+
+  program.scanUsed = true;
+  state.scanRunning = true;
+  state.scanLevelIndex = levelIndex;
+  state.scanTargetIndex = program.incorrectIndex;
+  renderInstructions();
+  setInstructionFeedback("Scanning instruction lines for an anomaly...", "");
+  appendLog(`Bug scan started · L${levelIndex + 1}`, "info");
+
+  const lines = elements.instructionList.querySelectorAll("[data-command-index]");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let index = 0;
+  const advanceScan = () => {
+    lines.forEach(line => line.classList.remove("is-scanning"));
+    if (index >= lines.length) {
+      program.suspectIndex = state.scanTargetIndex;
+      state.scanRunning = false;
+      state.scanTimer = null;
+      state.scanLevelIndex = null;
+      state.scanTargetIndex = null;
+      renderInstructions();
+      setInstructionFeedback(getScanFeedback(program), "scan");
+      appendLog(`Suspected bug identified · L${levelIndex + 1} line ${program.suspectIndex + 1}`, "warn");
+      return;
+    }
+    lines[index].classList.add("is-scanning");
+    index += 1;
+    state.scanTimer = window.setTimeout(advanceScan, reducedMotion ? 0 : 130);
+  };
+  advanceScan();
+}
+
 function setInstructionFeedback(message, kind) {
   elements.instructionFeedback.textContent = message;
   elements.instructionFeedback.className = `instruction-feedback${kind ? ` is-${kind}` : ""}`;
@@ -797,7 +876,7 @@ function updateInstructionControls() {
   const selected = state.instructions.filter(line => line.selected).length;
   const executed = state.instructions.filter(line => line.executed).length;
   const program = state.levelPrograms[state.activeIndex];
-  const busy = state.activeInstructionIndex !== null;
+  const busy = state.activeInstructionIndex !== null || state.scanRunning;
   elements.instructionCount.textContent = `${selected} / 5 SELECTED · ${executed} EXECUTED`;
   elements.instructionReplacement.disabled = selected !== 1 || program.solved || busy;
   elements.patchInstructionsButton.disabled = selected !== 1 || !elements.instructionReplacement.value || program.solved || busy;
@@ -811,7 +890,8 @@ function renderInstructions() {
       : line.wrongAttempt ? "ERROR"
       : line.blocked ? "BLOCKED"
         : line.selected ? "SELECTED"
-          : line.incorrect ? line.executed ? "FAULT/RAN" : "FAULT"
+          : program.suspectIndex === index && !program.solved ? "SUSPECT"
+            : line.incorrect ? line.executed ? "FAULT/RAN" : "FAULT"
             : line.executed ? "EXECUTED"
               : line.patched ? "PATCHED" : "VALID";
     const classes = [
@@ -821,18 +901,20 @@ function renderInstructions() {
       line.selected && "is-selected",
       line.patched && "is-patched",
       line.running && "is-running",
+      program.suspectIndex === index && !program.solved && "is-suspected",
       line.executed && "is-executed",
       line.blocked && "is-blocked",
       line.wrongAttempt && "is-error"
     ].filter(Boolean).join(" ");
     const canSelectExecutedFault = line.incorrect && !program.solved;
-    return `<button class="${classes}" type="button" data-command-index="${index}" aria-pressed="${line.selected}" aria-label="Instruction ${index + 1}: ${line.command}, ${status}"${program.solved || (line.executed && !canSelectExecutedFault) || line.running ? " disabled" : ""}>
+    return `<button class="${classes}" type="button" data-command-index="${index}" aria-pressed="${line.selected}" aria-label="Instruction ${index + 1}: ${line.command}, ${status}"${program.solved || state.scanRunning || (line.executed && !canSelectExecutedFault) || line.running ? " disabled" : ""}>
       <span class="instruction-number">${String(index + 1).padStart(2, "0")}</span>
       <code class="instruction-command">${line.command}</code>
       <span class="instruction-state">${status}</span>
     </button>`;
   }).join("");
   updateInstructionControls();
+  updateScanControls();
 }
 
 function resetInstructionProgram() {
@@ -856,8 +938,10 @@ function resetInstructionProgram() {
   elements.instructionReplacement.value = "";
   renderInstructions();
   setInstructionFeedback(
-    program.solved ? "Correct patch preserved. Sequence reset; points cannot be earned twice for this level." : "Select the faulty line, choose its correct replacement, and apply the patch.",
-    program.solved ? "success" : ""
+    program.solved ? "Correct patch preserved. Sequence reset; points cannot be earned twice for this level."
+      : program.scanUsed ? getScanFeedback(program)
+        : "Select the faulty line, choose its correct replacement, and apply the patch.",
+    program.solved ? "success" : program.scanUsed ? "scan" : ""
   );
 }
 
@@ -958,8 +1042,11 @@ function renderCase() {
       : sequenceComplete && !program.solved ? "Sequence finished, but the marked fault remains. Select it and apply the required patch."
         : sequenceComplete ? "All program instructions executed."
           : program.solved ? "Correct replacement accepted. Run the program to execute the patched sequence."
+            : program.scanUsed ? getScanFeedback(program)
             : "Select the faulty line, choose its correct replacement, and apply the patch.",
-    program.executionHalted || (sequenceComplete && !program.solved) ? "error" : program.solved || sequenceComplete ? "success" : ""
+    program.executionHalted || (sequenceComplete && !program.solved) ? "error"
+      : program.solved || sequenceComplete ? "success"
+        : program.scanUsed ? "scan" : ""
   );
   setViewportState(
     program.executionHalted ? "EXECUTION HALTED / RESET REQUIRED"
@@ -978,6 +1065,10 @@ function updateScoreboard() {
 }
 
 function runDiagnostics() {
+  if (state.scanRunning) {
+    setFeedback("Wait for the bug scan to finish before running diagnostics.", "error");
+    return;
+  }
   if (state.activeInstructionIndex !== null) {
     setFeedback("Wait for the instruction sequence to finish before running diagnostics.", "error");
     return;
@@ -1030,6 +1121,7 @@ function revealHint() {
 }
 
 function resetCase() {
+  cancelBugScan();
   stopBayAnimation();
   state.robotMode = "grid";
   state.robotPosition = { ...BAY_ROUTE[0], angle: 0 };
@@ -1049,6 +1141,7 @@ function resetCase() {
 elements.levelTabs.addEventListener("click", event => {
   const button = event.target.closest("[data-level-index]");
   if (!button) return;
+  cancelBugScan();
   interruptActiveInstructionRun();
   state.activeIndex = Number(button.dataset.levelIndex);
   renderCase();
@@ -1058,6 +1151,7 @@ elements.levelTabs.addEventListener("click", event => {
 elements.levelTabs.addEventListener("keydown", event => {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
   event.preventDefault();
+  cancelBugScan();
   interruptActiveInstructionRun();
   const nextIndex = event.key === "Home" ? 0
     : event.key === "End" ? cases.length - 1
@@ -1071,6 +1165,7 @@ elements.levelTabs.addEventListener("keydown", event => {
 elements.editor.addEventListener("input", updateEditorLines);
 elements.runButton.addEventListener("click", runDiagnostics);
 elements.hintButton.addEventListener("click", revealHint);
+elements.scanButton.addEventListener("click", scanForBug);
 elements.resetButton.addEventListener("click", resetCase);
 elements.patchInstructionsButton.addEventListener("click", patchSelectedInstructions);
 elements.executeInstructionsButton.addEventListener("click", executePatchedInstructions);
@@ -1081,7 +1176,7 @@ elements.instructionList.addEventListener("click", event => {
   const index = Number(button.dataset.commandIndex);
   const line = state.instructions[index];
   const program = state.levelPrograms[state.activeIndex];
-  if (!line || program.solved || (line.executed && !line.incorrect) || line.running) return;
+  if (!line || program.solved || state.scanRunning || (line.executed && !line.incorrect) || line.running) return;
   const selecting = !line.selected;
   state.instructions.forEach(instruction => {
     instruction.selected = false;
@@ -1098,6 +1193,15 @@ elements.instructionList.addEventListener("click", event => {
 });
 
 elements.instructionReplacement.addEventListener("change", updateInstructionControls);
+
+document.addEventListener("keydown", event => {
+  if (event.key.toLowerCase() !== "h" || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+  const target = event.target;
+  if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select, [contenteditable='true']"))) return;
+  if (elements.scanButton.disabled) return;
+  event.preventDefault();
+  scanForBug();
+});
 
 document.addEventListener("keydown", event => {
   if (event.key.toLowerCase() !== "r" || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
