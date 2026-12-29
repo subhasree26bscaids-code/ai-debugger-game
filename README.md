@@ -7,8 +7,9 @@ live system log. The test bay is drawn on a responsive high-DPI canvas with a
 grid, glowing DEBUG BOT start marker, barriers, cell-by-cell route, and exit
 dock. The bot idles with a cyan pulse and traverses the route after diagnostics
 pass. The instruction runner animates commands in order; press R or use Run
-program to preview a sequence before or after patching. Barrier, hazard, and
-out-of-bounds collisions stop the bot and record the failure reason in the
+program to preview a sequence before or after patching. Swept collision checks
+stop DEBUG BOT at barriers, active hazards, or the bay boundary during both
+program movement and diagnostic route previews, and record the reason in the
 system log. Reset program returns the bot to the start so the sequence can be
 retried. Each L1-L4 instruction program has five commands and one faulty line.
 Choose the exact replacement from the command list; unrelated and incorrect
@@ -29,6 +30,8 @@ the magnetic field is active. Once it is disabled, the player has two debug
 attempts; a run blocked by the active field does not consume an attempt.
 Switch state persists when changing levels. Resetting Level 2 restores M-01 to
 active and its five switch uses; remaining debug attempts are preserved.
+The final run remains playable; if it fails, the session ends with a game-over
+screen.
 
 Level 3 is a longer barrier slalom with four obstacles. Its faulty second
 instruction boosts past the launch lane, so the following boost collides with
@@ -54,6 +57,8 @@ Clearing all four levels awards one additional point for each second remaining.
 Debug cycles count non-empty program-run attempts, including attempts stopped
 by a collision. When time expires, gameplay controls are disabled. Best score
 is saved in the browser's local storage and remains available after reloading.
+The game-over screen also appears when Level 2's final debug attempt fails;
+restart it to begin a fresh session.
 
 ## Run it
 

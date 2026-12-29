@@ -267,6 +267,7 @@ const state = {
   timerDeadline: null,
   timerInterval: null,
   timerExpired: false,
+  gameOver: false,
   gameCompleted: false,
   timeBonusAwarded: false,
   bestScoreStorageWarningShown: false,
@@ -275,6 +276,8 @@ const state = {
   robotProgress: 0,
   robotMoving: false,
   robotRunStartedAt: null,
+  lastCollisionPosition: null,
+  lastCollisionProgress: null,
   robotMode: "grid",
   robotPosition: { x: 120, y: 264, angle: 0 },
   currentMove: null,
@@ -387,8 +390,15 @@ const elements = {
   levelFourMagneticStatus: document.querySelector("#level-four-magnetic-status"),
   laserGateStatus: document.querySelector("#laser-gate-status"),
   levelFourMagneticSwitch: document.querySelector("#level-four-magnetic-switch"),
-  laserGateSwitch: document.querySelector("#laser-gate-switch")
+  laserGateSwitch: document.querySelector("#laser-gate-switch"),
+  gameOverOverlay: document.querySelector("#game-over-overlay"),
+  gameOverMessage: document.querySelector("#game-over-message"),
+  restartGameButton: document.querySelector("#restart-game")
 };
+
+function isSessionEnded() {
+  return state.timerExpired || state.gameOver || state.gameCompleted;
+}
 
 function drawBayLabel(text, x, y, color, size) {
   bayContext.fillStyle = color;
@@ -775,6 +785,7 @@ function stopBayAnimation() {
   const wasMoving = state.robotMoving;
   state.robotMoving = false;
   state.robotRunStartedAt = null;
+  state.lastCollisionProgress = null;
   if (wasMoving && (state.activeIndex === 1 || state.activeIndex === 3)) updateLevelResources();
 }
 
@@ -782,21 +793,39 @@ function animateBayRun() {
   stopInstructionSequence();
   stopBayAnimation();
   state.robotMode = "route";
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    state.robotProgress = 1;
-    return;
-  }
   state.robotProgress = 0;
   state.robotMoving = true;
-  state.robotRunStartedAt = performance.now();
+  state.robotRunStartedAt = performance.now()
+    - (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 4800 : 0);
+  state.lastCollisionProgress = 0;
   if (state.activeIndex === 1 || state.activeIndex === 3) updateLevelResources();
 }
 
 function renderBayFrame(time) {
+  let routeFinished = false;
   if (state.robotMoving && state.robotRunStartedAt !== null) {
     state.robotProgress = Math.min((time - state.robotRunStartedAt) / 4800, 1);
-    if (state.robotProgress >= 1) stopBayAnimation();
+    routeFinished = state.robotProgress >= 1;
   }
+
+  if (state.robotMoving || state.currentMove) {
+    let collision;
+    let collisionPosition;
+    if (state.robotMode === "route") {
+      const previousProgress = state.lastCollisionProgress === null ? 0 : state.lastCollisionProgress;
+      collision = findRouteCollision(previousProgress, state.robotProgress);
+      collisionPosition = collision ? collision.position : getRobotPosition(state.robotProgress);
+      if (!collision) state.lastCollisionProgress = state.robotProgress;
+    } else {
+      collisionPosition = getCurrentRobotPosition(time);
+      const previousPosition = state.lastCollisionPosition || state.robotPosition;
+      collision = findCollisionAlongPath(previousPosition, collisionPosition);
+      if (!collision) state.lastCollisionPosition = collisionPosition;
+    }
+    if (collision) stopRobotAtCollision(collision, collisionPosition);
+  }
+
+  if (state.robotMoving && routeFinished) stopBayAnimation();
   advanceCommandMotion(time);
   drawBay(time);
   requestAnimationFrame(renderBayFrame);
@@ -844,6 +873,99 @@ function findHazardAtCell(position) {
   });
 }
 
+function findCollisionAtPosition(position) {
+  if (!isRobotCellInBounds(position)) {
+    return { type: "boundary", label: "bay boundary", status: "BAY BOUNDARY / SAFETY HOLD" };
+  }
+  const barrier = findBarrierAtCell(position);
+  if (barrier) {
+    return {
+      type: "barrier",
+      label: `barrier ${barrier.id}`,
+      status: `BARRIER ${barrier.id} / SAFETY HOLD`
+    };
+  }
+  const hazard = findHazardAtCell(position);
+  if (!hazard) return null;
+  const hazardName = hazard.type === "magnetic" ? "magnetic floor"
+    : hazard.type === "laser" ? "laser gate" : "hazard";
+  return {
+    type: hazard.type,
+    label: `${hazardName} ${hazard.id}`,
+    status: `${hazard.type === "magnetic" ? "MAGNETIC FLOOR" : hazard.type === "laser" ? "LASER GATE" : "HAZARD"} ${hazard.id} / SAFETY HOLD`
+  };
+}
+
+function findCollisionAlongPath(start, end) {
+  const distance = Math.hypot(end.x - start.x, end.y - start.y);
+  const samples = Math.max(1, Math.ceil(distance / (ROBOT_RADIUS / 3)));
+  for (let index = 0; index <= samples; index += 1) {
+    const progress = index / samples;
+    const position = {
+      x: start.x + (end.x - start.x) * progress,
+      y: start.y + (end.y - start.y) * progress,
+      angle: end.angle
+    };
+    const collision = findCollisionAtPosition(position);
+    if (collision) return { ...collision, position };
+  }
+  return null;
+}
+
+function findRouteCollision(startProgress, endProgress) {
+  const route = getBayLayout().route;
+  const routeLength = route.slice(1).reduce((total, point, index) => {
+    return total + Math.hypot(point.x - route[index].x, point.y - route[index].y);
+  }, 0);
+  const samples = Math.max(1, Math.ceil(routeLength * Math.abs(endProgress - startProgress) / (ROBOT_RADIUS / 3)));
+  for (let index = 0; index <= samples; index += 1) {
+    const progress = startProgress + (endProgress - startProgress) * index / samples;
+    const position = getRobotPosition(progress);
+    const collision = findCollisionAtPosition(position);
+    if (collision) return { ...collision, position };
+  }
+  return null;
+}
+
+function stopRobotAtCollision(collision, position) {
+  const lineIndex = state.activeInstructionIndex;
+  const program = state.levelPrograms[state.activeIndex];
+  const angle = state.currentMove ? state.currentMove.to.angle : position.angle;
+  state.robotPosition = { x: position.x, y: position.y, angle };
+  state.robotMode = "grid";
+  state.currentMove = null;
+  state.executionQueue = [];
+  state.remainingCommandSteps = 0;
+  state.lastCollisionPosition = null;
+  state.lastCollisionProgress = null;
+  stopBayAnimation();
+
+  if (lineIndex !== null) {
+    const line = state.instructions[lineIndex];
+    line.running = false;
+    line.blocked = true;
+    state.activeInstructionIndex = null;
+    program.executionHalted = true;
+    renderInstructions();
+    setInstructionFeedback(
+      `DEBUG BOT collided with ${collision.label}. Movement stopped immediately; reset the program before retrying.`,
+      "error"
+    );
+  } else {
+    setInstructionFeedback(`DEBUG BOT collided with ${collision.label} during the route preview. Movement stopped immediately.`, "error");
+    updateTimedControls();
+  }
+
+  setViewportState(collision.status, "alert");
+  const context = lineIndex === null ? "Diagnostic route preview"
+    : `L${state.activeIndex + 1} line ${String(lineIndex + 1).padStart(2, "0")}`;
+  appendLog(`${context} stopped · DEBUG BOT collided with ${collision.label} at X ${Math.round(position.x)} Y ${Math.round(position.y)}`, "error");
+
+  if (lineIndex !== null && state.activeIndex === 1 && program.debugAttemptsRemaining <= 0) {
+    showGameOver(`Level 2's debug attempts are exhausted. The final run collided with ${collision.label}.`);
+  }
+}
+
 function isRobotCellInBounds(position) {
   return position.x >= 32 + ROBOT_RADIUS
     && position.x <= BAY_WIDTH - 32 - ROBOT_RADIUS
@@ -887,27 +1009,7 @@ function startNextCommandCell(time) {
     x: state.robotPosition.x + command.dx * ROBOT_CELL_SIZE,
     y: state.robotPosition.y + command.dy * ROBOT_CELL_SIZE
   };
-  const barrier = findBarrierAtCell(destination);
-  const hazard = findHazardAtCell(destination);
-  const outsideBay = !isRobotCellInBounds(destination);
-  if (outsideBay || barrier || hazard) {
-    const line = state.instructions[index];
-    const program = state.levelPrograms[state.activeIndex];
-    line.running = false;
-    line.blocked = true;
-    state.activeInstructionIndex = null;
-    state.executionQueue = [];
-    state.remainingCommandSteps = 0;
-    state.currentMove = null;
-    program.executionHalted = true;
-    renderInstructions();
-    const reason = hazard ? `hazard ${hazard.id}` : barrier ? `barrier ${barrier.id}` : "invalid route beyond the bay boundary";
-    setInstructionFeedback(`${command.name} halted: ${reason}. Reset or patch the fault before retrying.`, "error");
-    setViewportState(hazard ? "HAZARD DETECTED / SAFETY HOLD" : barrier ? "BARRIER DETECTED / SAFETY HOLD" : "INVALID ROUTE / SAFETY HOLD", "alert");
-    appendLog(`${command.name} halted · ${hazard ? "hazard" : barrier ? "barrier" : "invalid route"} ${hazard ? hazard.id : barrier ? barrier.id : "bay boundary"}`, "error");
-    return;
-  }
-
+  state.lastCollisionPosition = { ...state.robotPosition };
   state.currentMove = {
     from: { ...state.robotPosition },
     to: {
@@ -929,13 +1031,20 @@ function startNextInstruction(time) {
         setViewportState("EXIT DOCK NOT REACHED / RESET REQUIRED", "alert");
         appendLog(`L${state.activeIndex + 1} sequence finished outside exit dock · reset and inspect the route`, "warn");
         renderInstructions();
+        if (state.activeIndex === 1 && program.debugAttemptsRemaining <= 0) {
+          showGameOver("Level 2's debug attempts are exhausted. The final run ended outside the exit dock.");
+        }
         return;
       }
       completeLevel(program);
     } else {
+      program.executionHalted = true;
       setInstructionFeedback("Sequence finished, but the marked fault remains. Select it and apply the required patch.", "error");
       setViewportState("SEQUENCE COMPLETE / PATCH REQUIRED", "alert");
       appendLog("Sequence complete · marked fault remains unpatched", "warn");
+      if (state.activeIndex === 1 && program.debugAttemptsRemaining <= 0) {
+        showGameOver("Level 2's debug attempts are exhausted. The final run ended with the faulty instruction unpatched.");
+      }
     }
     return;
   }
@@ -1023,8 +1132,8 @@ function advanceCommandMotion(time) {
 }
 
 function patchSelectedInstructions() {
-  if (state.timerExpired || state.gameCompleted) {
-    setInstructionFeedback("Game session ended. Refresh the page to start a new timed run.", "error");
+  if (isSessionEnded()) {
+    setInstructionFeedback("Game session ended. Use Restart game to begin a new run.", "error");
     return;
   }
   const selectedIndex = state.instructions.findIndex(line => line.selected);
@@ -1111,7 +1220,7 @@ function patchSelectedInstructions() {
 function executePatchedInstructions() {
   if (state.activeInstructionIndex !== null) return;
   const program = state.levelPrograms[state.activeIndex];
-  if (state.timerExpired || state.gameCompleted) return;
+  if (isSessionEnded()) return;
   if (program.executionHalted) {
     setInstructionFeedback("Execution stopped. Reset the program or patch the fault before retrying.", "error");
     return;
@@ -1140,8 +1249,7 @@ function executePatchedInstructions() {
     return;
   }
   if (state.activeIndex === 1 && program.debugAttemptsRemaining <= 0) {
-    setInstructionFeedback("No debug attempts remain for Level 2. Reset the game to retry this level.", "error");
-    appendLog("Program run blocked · Level 2 debug attempts exhausted", "error");
+    showGameOver("Level 2's debug attempts are exhausted. No further program runs are available.");
     return;
   }
 
@@ -1156,6 +1264,8 @@ function executePatchedInstructions() {
   state.robotMode = "grid";
   state.robotPosition = { ...getBayLayout().route[0], angle: 0 };
   state.robotProgress = 0;
+  state.lastCollisionPosition = null;
+  state.lastCollisionProgress = null;
   state.instructions.forEach(line => {
     line.selected = false;
     line.wrongAttempt = false;
@@ -1184,7 +1294,7 @@ function getScanFeedback(program) {
 
 function updateScanControls() {
   const program = state.levelPrograms[state.activeIndex];
-  const busy = state.activeInstructionIndex !== null || state.scanRunning || state.timerExpired || state.gameCompleted;
+  const busy = state.activeInstructionIndex !== null || state.scanRunning || isSessionEnded();
   elements.scanButton.disabled = program.solved || program.scanUsed || busy;
   elements.scanButton.classList.toggle("is-used", program.scanUsed);
   elements.scanStatus.textContent = program.scanUsed ? "USED" : program.solved ? "CLEARED" : "READY";
@@ -1211,7 +1321,7 @@ function cancelBugScan() {
 function scanForBug() {
   const levelIndex = state.activeIndex;
   const program = state.levelPrograms[levelIndex];
-  if (program.scanUsed || program.solved || state.activeInstructionIndex !== null || state.scanRunning || state.timerExpired || state.gameCompleted) return;
+  if (program.scanUsed || program.solved || state.activeInstructionIndex !== null || state.scanRunning || isSessionEnded()) return;
 
   startGameTimer();
   program.scanUsed = true;
@@ -1272,7 +1382,7 @@ function updateInstructionControls() {
   const selected = state.instructions.filter(line => line.selected).length;
   const executed = state.instructions.filter(line => line.executed).length;
   const program = state.levelPrograms[state.activeIndex];
-  const busy = state.activeInstructionIndex !== null || state.scanRunning || state.timerExpired || state.gameCompleted;
+  const busy = state.activeInstructionIndex !== null || state.scanRunning || isSessionEnded();
   const levelTwo = state.activeIndex === 1;
   const levelTwoProgram = state.levelPrograms[1];
   const levelFour = state.activeIndex === 3;
@@ -1297,8 +1407,7 @@ function updateLevelResources() {
     const switchBusy = state.activeInstructionIndex !== null
       || state.robotMoving
       || state.scanRunning
-      || state.timerExpired
-      || state.gameCompleted;
+      || isSessionEnded();
     elements.switchUses.textContent = String(program.hazardSwitchUsesRemaining);
     elements.attemptsRemaining.textContent = String(program.debugAttemptsRemaining);
     elements.magneticStatus.textContent = program.magneticHazardDisabled
@@ -1322,8 +1431,7 @@ function updateLevelResources() {
   const levelFourSwitchBusy = state.activeInstructionIndex !== null
     || state.robotMoving
     || state.scanRunning
-    || state.timerExpired
-    || state.gameCompleted;
+    || isSessionEnded();
   elements.levelFourMagneticStatus.textContent = `M-04 MAGNETIC FLOOR · ${levelFourProgram.magneticHazardDisabled ? "OFF" : "ACTIVE"}`;
   elements.levelFourMagneticStatus.classList.toggle("is-safe", levelFourProgram.magneticHazardDisabled);
   elements.laserGateStatus.textContent = `G-04 LASER GATE · ${levelFourProgram.laserGateDisabled ? "OFF" : "ACTIVE"}`;
@@ -1339,7 +1447,7 @@ function updateLevelResources() {
 }
 
 function toggleHazardSwitch(levelIndex, hazardType) {
-  if (state.activeIndex !== levelIndex || state.timerExpired || state.gameCompleted) return;
+  if (state.activeIndex !== levelIndex || isSessionEnded()) return;
   const program = state.levelPrograms[levelIndex];
   const hazard = getBayLayout().hazards.find(item => item.type === hazardType);
   if (!hazard) throw new Error(`Level ${levelIndex + 1} has no ${hazardType} hazard to switch.`);
@@ -1424,7 +1532,7 @@ function renderInstructions() {
     ].filter(Boolean).join(" ");
     const canSelectExecutedFault = line.incorrect && !program.solved;
     const commandDescription = line.command === "BOOST EAST" ? "BOOST EAST, three cells at twice speed" : line.command;
-    return `<button class="${classes}" type="button" data-command-index="${index}" aria-pressed="${line.selected}" aria-label="Instruction ${index + 1}: ${commandDescription}, ${status}"${program.solved || state.scanRunning || state.timerExpired || state.gameCompleted || (line.executed && !canSelectExecutedFault) || line.running ? " disabled" : ""}>
+    return `<button class="${classes}" type="button" data-command-index="${index}" aria-pressed="${line.selected}" aria-label="Instruction ${index + 1}: ${commandDescription}, ${status}"${program.solved || state.scanRunning || isSessionEnded() || (line.executed && !canSelectExecutedFault) || line.running ? " disabled" : ""}>
       <span class="instruction-number">${String(index + 1).padStart(2, "0")}</span>
       <span class="instruction-command-wrap">
         <code class="instruction-command">${line.command}</code>
@@ -1471,15 +1579,17 @@ function renderLevelTabs() {
   tabs.forEach((tab, index) => {
     const active = index === state.activeIndex;
     const locked = isLevelLocked(index);
+    const sessionStopped = state.timerExpired || state.gameOver;
     tab.classList.toggle("is-active", active);
     tab.classList.toggle("is-solved", state.completed.has(cases[index].id));
     tab.classList.toggle("is-locked", locked);
     tab.setAttribute("aria-selected", String(active));
-    tab.setAttribute("aria-disabled", String(locked));
-    tab.disabled = locked;
-    tab.title = locked ? "Complete Level 3 with a correct patch and safe exit to unlock Level 4." : "";
+    tab.setAttribute("aria-disabled", String(locked || sessionStopped));
+    tab.disabled = locked || sessionStopped;
+    tab.title = locked ? "Complete Level 3 with a correct patch and safe exit to unlock Level 4."
+      : sessionStopped ? "The game session has ended." : "";
     if (index === 3) tab.querySelector("small").textContent = locked ? "LOCKED" : cases[index].difficulty;
-    tab.tabIndex = active ? 0 : -1;
+    tab.tabIndex = active && !sessionStopped ? 0 : -1;
   });
   elements.programPanel.setAttribute("aria-labelledby", `level-tab-${state.activeIndex}`);
 }
@@ -1548,6 +1658,8 @@ function renderCase() {
   state.robotMode = "grid";
   state.robotPosition = { ...getBayLayout().route[0], angle: 0 };
   state.robotProgress = 0;
+  state.lastCollisionPosition = null;
+  state.lastCollisionProgress = null;
   state.instructions = program.lines;
   elements.instructionReplacement.value = "";
   renderInstructions();
@@ -1674,35 +1786,36 @@ function awardPoints(points) {
 }
 
 function updateTimedControls() {
-  const stopped = state.timerExpired || state.gameCompleted;
+  const stopped = isSessionEnded();
   const program = state.levelPrograms[state.activeIndex];
   const hazardsSafe = getBayLayout().hazards.every(hazard => isHazardDisabled(hazard, program));
   elements.runButton.disabled = stopped || !hazardsSafe || (state.activeIndex === 3 && !program.solved);
   elements.hintButton.disabled = stopped || program.solved;
   elements.resetButton.disabled = stopped;
+  elements.editor.disabled = state.timerExpired || state.gameOver;
   updateInstructionControls();
   updateScanControls();
   updateLevelResources();
 }
 
 function updateGameTimer() {
-  if (state.timerDeadline === null || state.timerExpired || state.gameCompleted) return;
+  if (state.timerDeadline === null || isSessionEnded()) return;
   state.timerRemainingSeconds = Math.max(0, Math.ceil((state.timerDeadline - Date.now()) / 1000));
   updateScoreboard();
   if (state.timerRemainingSeconds === 0) expireGameTimer();
 }
 
 function startGameTimer() {
-  if (state.timerDeadline !== null || state.timerExpired || state.gameCompleted) return;
+  if (state.timerDeadline !== null || isSessionEnded()) return;
   state.timerDeadline = Date.now() + GAME_DURATION_SECONDS * 1000;
   updateGameTimer();
   state.timerInterval = window.setInterval(updateGameTimer, 1000);
   appendLog("12-minute game timer started", "info");
 }
 
-function expireGameTimer() {
-  if (state.timerExpired || state.gameCompleted) return;
-  state.timerExpired = true;
+function showGameOver(reason) {
+  if (state.gameOver || state.gameCompleted) return;
+  state.gameOver = true;
   if (state.timerInterval !== null) {
     window.clearInterval(state.timerInterval);
     state.timerInterval = null;
@@ -1710,17 +1823,31 @@ function expireGameTimer() {
   state.robotPosition = { ...getCurrentRobotPosition(performance.now()) };
   state.robotMode = "grid";
   stopBayAnimation();
+  if (state.scanRunning) cancelBugScan();
   stopInstructionSequence();
   drawBay();
-  setInstructionFeedback("Time expired. Refresh the page to start a new timed run.", "error");
-  setFeedback("The 12-minute timer ended. Your score remains saved if it set a new best.", "error");
-  setViewportState("TIME EXPIRED / SESSION ENDED", "alert");
+  elements.gameOverMessage.textContent = reason;
+  elements.gameOverOverlay.hidden = false;
+  setInstructionFeedback(`GAME OVER · ${reason}`, "error");
+  setFeedback(`Game over. ${reason} Your best score remains saved locally.`, "error");
+  elements.coachMessage.textContent = "Restart the game to begin a new timed session. Best score is preserved locally.";
+  setViewportState("GAME OVER / SESSION ENDED", "alert");
   updateScoreboard();
   updateTimedControls();
-  appendLog("12-minute game timer expired · session ended", "error");
+  renderLevelTabs();
+  appendLog(`GAME OVER · ${reason}`, "error");
+  elements.restartGameButton.focus();
+}
+
+function expireGameTimer() {
+  if (state.timerExpired || state.gameOver || state.gameCompleted) return;
+  state.timerExpired = true;
+  state.timerRemainingSeconds = 0;
+  showGameOver("The 12-minute timer expired.");
 }
 
 function runDiagnostics() {
+  if (isSessionEnded()) return;
   if (state.scanRunning) {
     setFeedback("Wait for the bug scan to finish before running diagnostics.", "error");
     return;
@@ -1793,7 +1920,7 @@ function runDiagnostics() {
 }
 
 function revealHint() {
-  if (state.timerExpired || state.gameCompleted) return;
+  if (isSessionEnded()) return;
   startGameTimer();
   const item = activeCase();
   const used = state.hintsUsed.get(item.id) || 0;
@@ -1805,12 +1932,14 @@ function revealHint() {
 }
 
 function resetCase() {
-  if (state.timerExpired || state.gameCompleted) return;
+  if (isSessionEnded()) return;
   cancelBugScan();
   stopBayAnimation();
   state.robotMode = "grid";
   state.robotPosition = { ...getBayLayout().route[0], angle: 0 };
   state.robotProgress = 0;
+  state.lastCollisionPosition = null;
+  state.lastCollisionProgress = null;
   const program = state.levelPrograms[state.activeIndex];
   if (state.activeIndex === 1) {
     program.magneticHazardDisabled = false;
@@ -1856,6 +1985,7 @@ elements.levelTabs.addEventListener("click", event => {
 
 elements.levelTabs.addEventListener("keydown", event => {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  if (state.timerExpired || state.gameOver) return;
   event.preventDefault();
   const nextIndex = event.key === "Home" ? 0
     : event.key === "End" ? cases.length - 1
@@ -1882,6 +2012,7 @@ elements.executeInstructionsButton.addEventListener("click", executePatchedInstr
 elements.magneticSwitch.addEventListener("click", toggleMagneticHazard);
 elements.levelFourMagneticSwitch.addEventListener("click", toggleLevelFourMagneticHazard);
 elements.laserGateSwitch.addEventListener("click", toggleLaserGate);
+elements.restartGameButton.addEventListener("click", () => window.location.reload());
 
 elements.instructionList.addEventListener("click", event => {
   const button = event.target.closest("[data-command-index]");
@@ -1889,7 +2020,7 @@ elements.instructionList.addEventListener("click", event => {
   const index = Number(button.dataset.commandIndex);
   const line = state.instructions[index];
   const program = state.levelPrograms[state.activeIndex];
-  if (!line || program.solved || state.timerExpired || state.gameCompleted || state.scanRunning || (line.executed && !line.incorrect) || line.running) return;
+  if (!line || program.solved || isSessionEnded() || state.scanRunning || (line.executed && !line.incorrect) || line.running) return;
   startGameTimer();
   const selecting = !line.selected;
   state.instructions.forEach(instruction => {

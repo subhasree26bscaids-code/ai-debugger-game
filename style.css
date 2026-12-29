@@ -1570,6 +1570,56 @@ h2 {
   font-style: normal;
 }
 
+.game-over-overlay {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 22px;
+  background: rgba(3, 9, 13, 0.84);
+  backdrop-filter: blur(5px);
+}
+
+.game-over-overlay[hidden] {
+  display: none;
+}
+
+.game-over-card {
+  width: min(440px, 100%);
+  padding: 27px;
+  border: 1px solid #6d454d;
+  border-radius: 4px;
+  background:
+    radial-gradient(ellipse at 50% 0, rgba(255, 120, 129, 0.1), transparent 70%),
+    #101c23;
+  box-shadow: 0 22px 80px rgba(0, 0, 0, 0.55), 0 0 32px rgba(255, 120, 129, 0.08);
+}
+
+.game-over-card .eyebrow {
+  color: var(--red);
+}
+
+.game-over-card h2 {
+  margin: 0 0 11px;
+  color: #ffe1e3;
+  font-family: var(--mono);
+  font-size: clamp(25px, 6vw, 36px);
+  letter-spacing: 0.08em;
+}
+
+.game-over-message {
+  margin: 0 0 21px;
+  color: #b8c8ca;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.game-over-card .primary-button {
+  width: 100%;
+  min-height: 40px;
+}
+
 button:focus-visible,
 a:focus-visible {
   outline: 2px solid var(--cyan);
