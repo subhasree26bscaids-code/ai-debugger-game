@@ -435,19 +435,13 @@ h2 {
   background: #0b151c;
 }
 
-.workcell {
+.workcell-canvas {
   width: 100%;
   display: block;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: #0b151c;
 }
-
-.svg-label {
-  fill: #9bb0b4;
-  font-size: 8px;
-}
-
-.svg-label-teal { fill: #6be5d0; }
-.svg-label-amber { fill: #e7be7c; }
-.svg-label-red { fill: #ff9298; }
 
 .view-overlay {
   position: absolute;
@@ -532,10 +526,10 @@ h2 {
   border-radius: 2px;
 }
 
-.legend-swatch.robot { color: var(--teal); background: #183a3c; }
-.legend-swatch.part { color: var(--amber); background: #59482d; }
-.legend-swatch.target { color: #62d8c3; background: repeating-linear-gradient(135deg, #15352f 0 2px, #245c53 2px 4px); }
-.legend-swatch.obstacle { color: var(--red); background: #512b31; transform: rotate(45deg) scale(.8); }
+.legend-swatch.robot { color: var(--cyan); background: #183a3c; }
+.legend-swatch.start { color: var(--teal); background: #1b4840; border-radius: 50%; }
+.legend-swatch.barrier { color: var(--red); background: #512b31; }
+.legend-swatch.exit { color: var(--teal); background: repeating-linear-gradient(135deg, #15352f 0 2px, #245c53 2px 4px); }
 .legend-swatch.path { width: 14px; height: 0; border: 0; border-top: 2px dashed var(--cyan); border-radius: 0; }
 
 .viewport-footer {

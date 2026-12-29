@@ -91,8 +91,34 @@ const state = {
   hintsUsed: new Map(),
   score: 0,
   streak: 0,
-  checks: null
+  checks: null,
+  robotProgress: 0,
+  robotAnimationFrame: null
 };
+
+const BAY_WIDTH = 960;
+const BAY_HEIGHT = 540;
+const BAY_ROUTE = [
+  { x: 112, y: 286 },
+  { x: 225, y: 286 },
+  { x: 225, y: 86 },
+  { x: 720, y: 86 },
+  { x: 720, y: 342 },
+  { x: 805, y: 342 },
+  { x: 860, y: 286 }
+];
+const BAY_BARRIERS = [
+  { x: 286, y: 116, width: 46, height: 230, id: "B-01" },
+  { x: 390, y: 196, width: 190, height: 44, id: "B-02" },
+  { x: 647, y: 157, width: 44, height: 144, id: "B-03" },
+  { x: 525, y: 386, width: 170, height: 42, id: "B-04" }
+];
+const bayCanvas = document.querySelector("#bay-canvas");
+const bayContext = bayCanvas.getContext("2d");
+
+if (!bayContext) {
+  throw new Error("Canvas 2D is required for the BAY-01 simulation.");
+}
 
 const elements = {
   levelTabs: document.querySelector(".level-tabs"),
@@ -120,6 +146,261 @@ const elements = {
   hintButton: document.querySelector("#hint-button"),
   resetButton: document.querySelector("#reset-button")
 };
+
+function drawBayLabel(text, x, y, color) {
+  bayContext.fillStyle = color;
+  bayContext.font = "600 12px Consolas, 'Courier New', monospace";
+  bayContext.letterSpacing = "1px";
+  bayContext.fillText(text, x, y);
+}
+
+function getRobotPosition(progress) {
+  const segmentLengths = BAY_ROUTE.slice(1).map((point, index) => {
+    const start = BAY_ROUTE[index];
+    return Math.hypot(point.x - start.x, point.y - start.y);
+  });
+  const distance = segmentLengths.reduce((total, length) => total + length, 0) * progress;
+  let remaining = distance;
+
+  for (let index = 0; index < segmentLengths.length; index += 1) {
+    const start = BAY_ROUTE[index];
+    const end = BAY_ROUTE[index + 1];
+    const length = segmentLengths[index];
+    if (remaining <= length || index === segmentLengths.length - 1) {
+      const fraction = length === 0 ? 0 : Math.min(remaining / length, 1);
+      return {
+        x: start.x + (end.x - start.x) * fraction,
+        y: start.y + (end.y - start.y) * fraction,
+        angle: Math.atan2(end.y - start.y, end.x - start.x)
+      };
+    }
+    remaining -= length;
+  }
+
+  return { ...BAY_ROUTE[0], angle: 0 };
+}
+
+function drawBay() {
+  const context = bayContext;
+  context.clearRect(0, 0, BAY_WIDTH, BAY_HEIGHT);
+  context.fillStyle = "#0b151c";
+  context.fillRect(0, 0, BAY_WIDTH, BAY_HEIGHT);
+
+  for (let x = 0; x <= BAY_WIDTH; x += 24) {
+    const major = x % 96 === 0;
+    context.beginPath();
+    context.moveTo(x, 0);
+    context.lineTo(x, BAY_HEIGHT);
+    context.strokeStyle = major ? "#1c3740" : "#12262e";
+    context.lineWidth = major ? 1.2 : 0.7;
+    context.stroke();
+  }
+  for (let y = 0; y <= BAY_HEIGHT; y += 24) {
+    const major = y % 96 === 0;
+    context.beginPath();
+    context.moveTo(0, y);
+    context.lineTo(BAY_WIDTH, y);
+    context.strokeStyle = major ? "#1c3740" : "#12262e";
+    context.lineWidth = major ? 1.2 : 0.7;
+    context.stroke();
+  }
+
+  context.strokeStyle = "#45636b";
+  context.lineWidth = 2;
+  context.strokeRect(32, 32, 896, 476);
+  context.setLineDash([4, 8]);
+  context.strokeStyle = "rgba(109, 149, 157, 0.38)";
+  context.lineWidth = 1;
+  context.strokeRect(48, 48, 864, 444);
+  context.setLineDash([]);
+
+  context.save();
+  context.beginPath();
+  BAY_ROUTE.forEach((point, index) => {
+    if (index === 0) context.moveTo(point.x, point.y);
+    else context.lineTo(point.x, point.y);
+  });
+  context.strokeStyle = "rgba(75, 225, 204, 0.22)";
+  context.lineWidth = 13;
+  context.shadowColor = "#4be1cc";
+  context.shadowBlur = 17;
+  context.stroke();
+  context.strokeStyle = "#58dfcd";
+  context.lineWidth = 2;
+  context.setLineDash([10, 9]);
+  context.shadowBlur = 4;
+  context.stroke();
+  context.restore();
+
+  BAY_BARRIERS.forEach(barrier => {
+    context.save();
+    context.fillStyle = "rgba(255, 94, 111, 0.16)";
+    context.strokeStyle = "#ff7881";
+    context.lineWidth = 2;
+    context.shadowColor = "#ff5367";
+    context.shadowBlur = 13;
+    context.fillRect(barrier.x, barrier.y, barrier.width, barrier.height);
+    context.strokeRect(barrier.x, barrier.y, barrier.width, barrier.height);
+    context.shadowBlur = 0;
+    context.beginPath();
+    context.rect(barrier.x, barrier.y, barrier.width, barrier.height);
+    context.clip();
+    context.strokeStyle = "rgba(255, 142, 150, 0.34)";
+    context.lineWidth = 2;
+    for (let offset = -barrier.height; offset < barrier.width; offset += 16) {
+      context.beginPath();
+      context.moveTo(barrier.x + offset, barrier.y + barrier.height);
+      context.lineTo(barrier.x + offset + barrier.height, barrier.y);
+      context.stroke();
+    }
+    context.restore();
+    drawBayLabel(barrier.id, barrier.x + 5, barrier.y + barrier.height / 2 + 4, "#ffb3b7");
+  });
+
+  context.save();
+  context.shadowColor = "#52e2c5";
+  context.shadowBlur = 21;
+  context.fillStyle = "rgba(49, 226, 193, 0.1)";
+  context.strokeStyle = "#54e3c7";
+  context.lineWidth = 2;
+  context.fillRect(812, 230, 96, 112);
+  context.strokeRect(812, 230, 96, 112);
+  context.shadowBlur = 0;
+  context.strokeStyle = "rgba(93, 239, 211, 0.65)";
+  context.lineWidth = 1;
+  context.strokeRect(824, 242, 72, 88);
+  context.beginPath();
+  context.moveTo(836, 254);
+  context.lineTo(836, 318);
+  context.moveTo(884, 254);
+  context.lineTo(884, 318);
+  context.stroke();
+  context.restore();
+  drawBayLabel("EXIT DOCK", 830, 222, "#8af2df");
+  drawBayLabel("D-01", 846, 293, "#b9fff1");
+
+  const robotPosition = getRobotPosition(state.robotProgress);
+  context.save();
+  context.translate(112, 286);
+  context.shadowColor = "#4be1cc";
+  context.shadowBlur = 24;
+  context.strokeStyle = "#5be9d3";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.arc(0, 0, 25, 0, Math.PI * 2);
+  context.stroke();
+  context.beginPath();
+  context.arc(0, 0, 17, 0, Math.PI * 2);
+  context.fillStyle = "rgba(71, 225, 203, 0.13)";
+  context.fill();
+  context.restore();
+
+  context.save();
+  context.translate(robotPosition.x, robotPosition.y);
+  context.rotate(robotPosition.angle);
+  context.shadowColor = "#64e9f4";
+  context.shadowBlur = 17;
+  context.fillStyle = "#122c35";
+  context.strokeStyle = "#75e9ef";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(18, 0);
+  context.lineTo(7, -12);
+  context.lineTo(-11, -10);
+  context.lineTo(-15, 0);
+  context.lineTo(-11, 10);
+  context.lineTo(7, 12);
+  context.closePath();
+  context.fill();
+  context.stroke();
+  context.shadowBlur = 0;
+  context.beginPath();
+  context.arc(0, 0, 3, 0, Math.PI * 2);
+  context.fillStyle = "#8df8ee";
+  context.fill();
+  context.restore();
+
+  context.save();
+  context.strokeStyle = "#5be9d3";
+  context.lineWidth = 2;
+  context.shadowColor = "#4be1cc";
+  context.shadowBlur = 12;
+  context.beginPath();
+  context.arc(112, 286, 12, 0, Math.PI * 2);
+  context.stroke();
+  context.beginPath();
+  context.arc(112, 286, 4, 0, Math.PI * 2);
+  context.fillStyle = "#7affdf";
+  context.fill();
+  context.restore();
+  drawBayLabel("START", 80, 333, "#78f0d9");
+  drawBayLabel("S-01", 89, 351, "#5baea5");
+
+  drawBayLabel("BAY 01 / GRID 24", 51, 68, "#77939b");
+  drawBayLabel("N", 892, 72, "#88a6ac");
+  context.strokeStyle = "#88a6ac";
+  context.beginPath();
+  context.moveTo(899, 88);
+  context.lineTo(899, 66);
+  context.lineTo(895, 74);
+  context.moveTo(899, 66);
+  context.lineTo(903, 74);
+  context.stroke();
+}
+
+function resizeBayCanvas() {
+  const bounds = bayCanvas.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return;
+  const pixelRatio = window.devicePixelRatio || 1;
+  const pixelWidth = Math.round(bounds.width * pixelRatio);
+  const pixelHeight = Math.round(bounds.height * pixelRatio);
+  if (bayCanvas.width !== pixelWidth || bayCanvas.height !== pixelHeight) {
+    bayCanvas.width = pixelWidth;
+    bayCanvas.height = pixelHeight;
+  }
+  bayContext.setTransform(
+    (pixelWidth / bounds.width) * (bounds.width / BAY_WIDTH),
+    0,
+    0,
+    (pixelHeight / bounds.height) * (bounds.height / BAY_HEIGHT),
+    0,
+    0
+  );
+  drawBay();
+}
+
+function stopBayAnimation() {
+  if (state.robotAnimationFrame !== null) {
+    cancelAnimationFrame(state.robotAnimationFrame);
+    state.robotAnimationFrame = null;
+  }
+}
+
+function animateBayRun() {
+  stopBayAnimation();
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    state.robotProgress = 1;
+    drawBay();
+    return;
+  }
+  state.robotProgress = 0;
+  const startTime = performance.now();
+  function step(time) {
+    state.robotProgress = Math.min((time - startTime) / 2200, 1);
+    drawBay();
+    if (state.robotProgress < 1) {
+      state.robotAnimationFrame = requestAnimationFrame(step);
+    } else {
+      state.robotAnimationFrame = null;
+    }
+  }
+  state.robotAnimationFrame = requestAnimationFrame(step);
+}
+
+const bayResizeObserver = new ResizeObserver(resizeBayCanvas);
+bayResizeObserver.observe(bayCanvas);
+window.addEventListener("resize", resizeBayCanvas);
+resizeBayCanvas();
 
 function activeCase() {
   return cases[state.activeIndex];
@@ -190,6 +471,9 @@ function appendLog(message, type) {
 
 function renderCase() {
   const item = activeCase();
+  stopBayAnimation();
+  state.robotProgress = state.completed.has(item.id) ? 1 : 0;
+  drawBay();
   state.checks = null;
   elements.caseId.textContent = `L${state.activeIndex + 1}`;
   elements.caseDifficulty.textContent = item.difficulty;
@@ -242,9 +526,13 @@ function runDiagnostics() {
     elements.runButton.innerHTML = '<span class="play-icon" aria-hidden="true"></span>Run diagnostics<span class="button-shortcut">ALL CHECKS GREEN</span>';
     setViewportState("PATCH VALIDATED / BAY-01 CLEAR", "complete");
     appendLog(`L${state.activeIndex + 1} patch validated · all interlocks green`, "success");
+    animateBayRun();
     return;
   }
 
+  stopBayAnimation();
+  state.robotProgress = 0;
+  drawBay();
   state.streak = 0;
   updateScoreboard();
   const remaining = item.tests.length - passed;
@@ -265,6 +553,9 @@ function revealHint() {
 }
 
 function resetCase() {
+  stopBayAnimation();
+  state.robotProgress = 0;
+  drawBay();
   elements.editor.value = activeCase().starter;
   state.checks = null;
   elements.coachMessage.textContent = "Code reset. Take another look and patch the underlying logic.";

@@ -3,7 +3,9 @@
 A browser-based robotics console and debugging game built with HTML, CSS, and
 vanilla JavaScript. It includes a responsive BAY-01 workcell viewpoint, L1-L4
 program tabs, editable robot routines, patch controls, interlock checks, and a
-live system log. No game engine, build step, or paid API is required.
+live system log. The test bay is drawn on a responsive high-DPI canvas with a
+grid, start marker, barriers, route, and exit dock. No game engine, build step,
+or paid API is required.
 
 ## Run it
 

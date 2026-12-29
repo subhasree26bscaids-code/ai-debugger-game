@@ -63,60 +63,20 @@
 
             <div class="viewport-frame">
               <div class="view-overlay"><span>CAM-01</span><span>TOP DOWN</span></div>
-              <svg class="workcell" viewBox="0 0 480 270" role="img" aria-labelledby="workcell-title workcell-desc">
-                <title id="workcell-title">Bay 01 robot workcell diagram</title>
-                <desc id="workcell-desc">Top-down view of a robot arm, workpiece, target zone, safety obstacle, and planned trajectory.</desc>
-                <defs>
-                  <pattern id="floor-grid" width="24" height="24" patternUnits="userSpaceOnUse">
-                    <path d="M24 0H0V24" fill="none" stroke="#20323b" stroke-width="0.7"/>
-                  </pattern>
-                  <pattern id="target-hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-                    <path d="M0 0V9" stroke="#48d9c2" stroke-opacity=".17" stroke-width="2"/>
-                  </pattern>
-                  <filter id="glow"><feGaussianBlur stdDeviation="3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-                </defs>
-                <rect width="480" height="270" fill="#0b151c"/>
-                <rect width="480" height="270" fill="url(#floor-grid)"/>
-                <path d="M19 23h22M19 23v22M461 23h-22M461 23v22M19 247h22M19 247v-22M461 247h-22M461 247v-22" fill="none" stroke="#4c6e76" stroke-width="1"/>
-                <rect x="306" y="66" width="109" height="111" rx="4" fill="url(#target-hatch)" stroke="#51d7c2" stroke-dasharray="4 4"/>
-                <text x="316" y="84" class="svg-label svg-label-teal">TARGET ZONE</text>
-                <circle cx="359" cy="129" r="21" fill="none" stroke="#3b867e" stroke-dasharray="3 4"/>
-                <circle cx="359" cy="129" r="4" fill="#59e4ca"/>
-                <path d="M150 174C201 187 251 127 333 131" fill="none" stroke="#55dfc6" stroke-width="2" stroke-dasharray="6 6" opacity=".72" filter="url(#glow)"/>
-                <path d="M323 125l10 6-9 7" fill="none" stroke="#55dfc6" stroke-width="2"/>
-                <text x="219" y="169" class="svg-label svg-label-teal">PATH / A-01</text>
-                <rect x="88" y="142" width="42" height="42" rx="4" fill="#9f7542" stroke="#e2ba77" stroke-width="1.5"/>
-                <path d="M98 153h22v20H98zM109 153v20M98 163h22" fill="none" stroke="#f1d49b" stroke-opacity=".75"/>
-                <text x="81" y="199" class="svg-label svg-label-amber">PART-07</text>
-                <path d="M245 64l16 28h-32z" fill="#7c363c" stroke="#ff7e86" stroke-width="1.5"/>
-                <path d="M245 73v9m0 4v1" stroke="#ffd5d6" stroke-width="2" stroke-linecap="round"/>
-                <text x="264" y="79" class="svg-label svg-label-red">OBSTACLE</text>
-                <rect x="70" y="87" width="130" height="122" rx="16" fill="#15242d" stroke="#3f626b" stroke-width="1.5"/>
-                <circle cx="135" cy="148" r="37" fill="#182b34" stroke="#557b83" stroke-width="1.5"/>
-                <path d="M135 148L174 120" stroke="#4ad9c3" stroke-width="16" stroke-linecap="round"/>
-                <path d="M174 120L201 151" stroke="#55b8ae" stroke-width="12" stroke-linecap="round"/>
-                <circle cx="135" cy="148" r="11" fill="#0d171e" stroke="#71e6d4" stroke-width="3"/>
-                <circle cx="174" cy="120" r="8" fill="#101c23" stroke="#71e6d4" stroke-width="3"/>
-                <circle cx="201" cy="151" r="6" fill="#e6bd71" stroke="#fff0c8" stroke-width="2"/>
-                <text x="88" y="102" class="svg-label svg-label-teal">ARM-A</text>
-                <text x="80" y="224" class="svg-label">BASE / JOINT-02</text>
-                <path d="M404 224h35M404 224v-35" stroke="#7c8c96" stroke-width="1"/>
-                <text x="428" y="239" class="svg-label">X</text>
-                <text x="395" y="192" class="svg-label">Y</text>
-                <circle cx="422" cy="39" r="3" fill="#55dfc6"/>
-                <text x="431" y="42" class="svg-label">SAFE</text>
-              </svg>
+              <canvas class="workcell-canvas" id="bay-canvas" width="960" height="540" role="img" aria-label="Top-down robot test bay with a navigation grid, glowing start point, barriers, route, and exit dock.">
+                Your browser does not support the canvas simulation.
+              </canvas>
               <div id="viewport-state" class="viewport-state"><span></span> READY FOR PATCH</div>
             </div>
 
             <div class="object-legend" aria-label="Workcell object legend">
               <div class="legend-heading"><span>OBJECT LEGEND</span><span>5 OBJECTS</span></div>
               <div class="legend-items">
-                <span class="legend-item"><i class="legend-swatch robot"></i>Robot arm</span>
-                <span class="legend-item"><i class="legend-swatch part"></i>Workpiece</span>
-                <span class="legend-item"><i class="legend-swatch target"></i>Target zone</span>
-                <span class="legend-item"><i class="legend-swatch obstacle"></i>Obstacle</span>
-                <span class="legend-item"><i class="legend-swatch path"></i>Trajectory</span>
+                <span class="legend-item"><i class="legend-swatch robot"></i>Robot</span>
+                <span class="legend-item"><i class="legend-swatch start"></i>Start point</span>
+                <span class="legend-item"><i class="legend-swatch barrier"></i>Barrier</span>
+                <span class="legend-item"><i class="legend-swatch exit"></i>Exit dock</span>
+                <span class="legend-item"><i class="legend-swatch path"></i>Navigation route</span>
               </div>
             </div>
             <div class="viewport-footer"><span><i></i> SIMULATION LINK ACTIVE</span><span>60 FPS</span></div>
