@@ -120,11 +120,26 @@ const INSTRUCTION_PROGRAMS = [
   }
 ];
 
+const GAME_DURATION_SECONDS = 12 * 60;
+const PATCH_REWARD_POINTS = 100;
+const LEVEL_COMPLETION_POINTS = 200;
+const POINTS_PER_REMAINING_SECOND = 1;
+const BEST_SCORE_STORAGE_KEY = "g0462-ai-debugger-best-score";
+
 const state = {
   activeIndex: 0,
   completed: new Set(),
   hintsUsed: new Map(),
   score: 0,
+  bestScore: 0,
+  debugCycles: 0,
+  timerRemainingSeconds: GAME_DURATION_SECONDS,
+  timerDeadline: null,
+  timerInterval: null,
+  timerExpired: false,
+  gameCompleted: false,
+  timeBonusAwarded: false,
+  bestScoreStorageWarningShown: false,
   streak: 0,
   checks: null,
   robotProgress: 0,
@@ -147,6 +162,7 @@ const state = {
     scanHint: program.scanHint,
     solved: false,
     pointsAwarded: false,
+    completionAwarded: false,
     executionHalted: false,
     scanUsed: false,
     suspectIndex: null,
@@ -229,6 +245,11 @@ const elements = {
   feedback: document.querySelector("#feedback"),
   coachMessage: document.querySelector("#coach-message"),
   score: document.querySelector("#score-value"),
+  bestScore: document.querySelector("#best-score-value"),
+  levelHud: document.querySelector("#level-value"),
+  timer: document.querySelector("#timer-value"),
+  timerItem: document.querySelector(".telemetry-timer"),
+  cycles: document.querySelector("#cycles-value"),
   streak: document.querySelector("#streak-value"),
   progressLabel: document.querySelector("#progress-label"),
   viewportState: document.querySelector("#viewport-state"),
@@ -649,9 +670,7 @@ function startNextInstruction(time) {
   if (state.executionQueue.length === 0) {
     const program = state.levelPrograms[state.activeIndex];
     if (program.solved) {
-      setInstructionFeedback("All program instructions executed.", "success");
-      setViewportState("INSTRUCTION SEQUENCE COMPLETE", "complete");
-      appendLog("Instruction sequence complete · Bay 01 clear", "success");
+      completeLevel(program);
     } else {
       setInstructionFeedback("Sequence finished, but the marked fault remains. Select it and apply the required patch.", "error");
       setViewportState("SEQUENCE COMPLETE / PATCH REQUIRED", "alert");
@@ -668,6 +687,42 @@ function startNextInstruction(time) {
   renderInstructions();
   appendLog(`Executing line ${String(index + 1).padStart(2, "0")} · ${command.name}`, "info");
   startNextCommandCell(time);
+}
+
+function completeLevel(program) {
+  if (program.completionAwarded) {
+    setInstructionFeedback("All program instructions executed. Completion reward already secured.", "success");
+    setViewportState("INSTRUCTION SEQUENCE COMPLETE", "complete");
+    return;
+  }
+
+  program.completionAwarded = true;
+  state.completed.add(activeCase().id);
+  awardPoints(LEVEL_COMPLETION_POINTS);
+  appendLog(`L${state.activeIndex + 1} completed · +${LEVEL_COMPLETION_POINTS} points`, "success");
+
+  if (state.completed.size === cases.length && !state.timeBonusAwarded) {
+    state.timeBonusAwarded = true;
+    const timeBonus = state.timerRemainingSeconds * POINTS_PER_REMAINING_SECOND;
+    awardPoints(timeBonus);
+    state.gameCompleted = true;
+    if (state.timerInterval !== null) {
+      window.clearInterval(state.timerInterval);
+      state.timerInterval = null;
+    }
+    setInstructionFeedback(`All levels clear! +${LEVEL_COMPLETION_POINTS} completion points and +${timeBonus} remaining-time points.`, "success");
+    setFeedback("All four levels completed. Your final score is saved as a local best if it is higher.", "success");
+    setViewportState("GAME COMPLETE / BAY 01 CLEAR", "complete");
+    appendLog(`Game complete · remaining-time bonus +${timeBonus} points`, "success");
+  } else {
+    setInstructionFeedback(`Level L${state.activeIndex + 1} complete. +${LEVEL_COMPLETION_POINTS} completion points.`, "success");
+    setViewportState("LEVEL COMPLETE / BAY 01 CLEAR", "complete");
+  }
+
+  updateScoreboard();
+  renderLevelTabs();
+  updateTimedControls();
+  appendLog("Instruction sequence complete · Bay 01 clear", "success");
 }
 
 function finishCurrentCommandCell(time) {
@@ -697,6 +752,10 @@ function advanceCommandMotion(time) {
 }
 
 function patchSelectedInstructions() {
+  if (state.timerExpired || state.gameCompleted) {
+    setInstructionFeedback("Game session ended. Refresh the page to start a new timed run.", "error");
+    return;
+  }
   const selectedIndex = state.instructions.findIndex(line => line.selected);
   if (selectedIndex < 0) {
     setInstructionFeedback("Select the faulty instruction line first.", "error");
@@ -713,6 +772,7 @@ function patchSelectedInstructions() {
     setInstructionFeedback("Choose a replacement command before applying the patch.", "error");
     return;
   }
+  startGameTimer();
   if (selectedIndex !== program.incorrectIndex) {
     line.wrongAttempt = true;
     renderInstructions();
@@ -750,21 +810,22 @@ function patchSelectedInstructions() {
   state.robotProgress = 0;
   if (!program.pointsAwarded) {
     program.pointsAwarded = true;
-    state.score += 100;
+    awardPoints(PATCH_REWARD_POINTS);
   }
-  state.completed.add(activeCase().id);
   elements.instructionReplacement.value = "";
   renderInstructions();
   updateScoreboard();
   renderLevelTabs();
-  setInstructionFeedback("Correct replacement accepted. +100 points. Run the program to execute the patched sequence.", "success");
+  updateTimedControls();
+  setInstructionFeedback(`Correct replacement accepted. +${PATCH_REWARD_POINTS} points. Run the program to execute the patched sequence.`, "success");
   setViewportState("PATCH ACCEPTED / PROGRAM READY", "complete");
-  appendLog(`L${state.activeIndex + 1} line ${selectedIndex + 1} patched correctly · +100 points`, "success");
+  appendLog(`L${state.activeIndex + 1} line ${selectedIndex + 1} patched correctly · +${PATCH_REWARD_POINTS} points`, "success");
 }
 
 function executePatchedInstructions() {
   if (state.activeInstructionIndex !== null) return;
   const program = state.levelPrograms[state.activeIndex];
+  if (state.timerExpired || state.gameCompleted) return;
   if (program.executionHalted) {
     setInstructionFeedback("Execution stopped. Reset the program or patch the fault before retrying.", "error");
     return;
@@ -775,6 +836,9 @@ function executePatchedInstructions() {
     return;
   }
 
+  startGameTimer();
+  state.debugCycles += 1;
+  updateScoreboard();
   stopBayAnimation();
   state.robotMode = "grid";
   state.robotPosition = { ...BAY_ROUTE[0], angle: 0 };
@@ -787,7 +851,7 @@ function executePatchedInstructions() {
   state.executionQueue = queue;
   setInstructionFeedback(`Running ${queue.length} instruction line${queue.length === 1 ? "" : "s"} in order.`, "");
   setViewportState("INSTRUCTION SEQUENCE RUNNING", "");
-  appendLog(`L${state.activeIndex + 1} program execution started`, "info");
+  appendLog(`L${state.activeIndex + 1} debug cycle ${state.debugCycles} started`, "info");
   startNextInstruction(performance.now());
 }
 
@@ -807,7 +871,7 @@ function getScanFeedback(program) {
 
 function updateScanControls() {
   const program = state.levelPrograms[state.activeIndex];
-  const busy = state.activeInstructionIndex !== null || state.scanRunning;
+  const busy = state.activeInstructionIndex !== null || state.scanRunning || state.timerExpired || state.gameCompleted;
   elements.scanButton.disabled = program.solved || program.scanUsed || busy;
   elements.scanButton.classList.toggle("is-used", program.scanUsed);
   elements.scanStatus.textContent = program.scanUsed ? "USED" : program.solved ? "CLEARED" : "READY";
@@ -834,8 +898,9 @@ function cancelBugScan() {
 function scanForBug() {
   const levelIndex = state.activeIndex;
   const program = state.levelPrograms[levelIndex];
-  if (program.scanUsed || program.solved || state.activeInstructionIndex !== null || state.scanRunning) return;
+  if (program.scanUsed || program.solved || state.activeInstructionIndex !== null || state.scanRunning || state.timerExpired || state.gameCompleted) return;
 
+  startGameTimer();
   program.scanUsed = true;
   state.scanRunning = true;
   state.scanLevelIndex = levelIndex;
@@ -876,7 +941,7 @@ function updateInstructionControls() {
   const selected = state.instructions.filter(line => line.selected).length;
   const executed = state.instructions.filter(line => line.executed).length;
   const program = state.levelPrograms[state.activeIndex];
-  const busy = state.activeInstructionIndex !== null || state.scanRunning;
+  const busy = state.activeInstructionIndex !== null || state.scanRunning || state.timerExpired || state.gameCompleted;
   elements.instructionCount.textContent = `${selected} / 5 SELECTED · ${executed} EXECUTED`;
   elements.instructionReplacement.disabled = selected !== 1 || program.solved || busy;
   elements.patchInstructionsButton.disabled = selected !== 1 || !elements.instructionReplacement.value || program.solved || busy;
@@ -907,7 +972,7 @@ function renderInstructions() {
       line.wrongAttempt && "is-error"
     ].filter(Boolean).join(" ");
     const canSelectExecutedFault = line.incorrect && !program.solved;
-    return `<button class="${classes}" type="button" data-command-index="${index}" aria-pressed="${line.selected}" aria-label="Instruction ${index + 1}: ${line.command}, ${status}"${program.solved || state.scanRunning || (line.executed && !canSelectExecutedFault) || line.running ? " disabled" : ""}>
+    return `<button class="${classes}" type="button" data-command-index="${index}" aria-pressed="${line.selected}" aria-label="Instruction ${index + 1}: ${line.command}, ${status}"${program.solved || state.scanRunning || state.timerExpired || state.gameCompleted || (line.executed && !canSelectExecutedFault) || line.running ? " disabled" : ""}>
       <span class="instruction-number">${String(index + 1).padStart(2, "0")}</span>
       <code class="instruction-command">${line.command}</code>
       <span class="instruction-state">${status}</span>
@@ -1057,11 +1122,104 @@ function renderCase() {
   updateEditorLines();
   renderTests(null);
   renderLevelTabs();
+  updateScoreboard();
+  updateTimedControls();
 }
 
 function updateScoreboard() {
   elements.score.textContent = String(state.score).padStart(3, "0");
+  elements.bestScore.textContent = String(state.bestScore).padStart(3, "0");
+  elements.levelHud.textContent = `L${state.activeIndex + 1}`;
+  elements.cycles.textContent = String(state.debugCycles);
   elements.progressLabel.textContent = `${state.completed.size} / ${cases.length}`;
+  const minutes = Math.floor(state.timerRemainingSeconds / 60);
+  const seconds = state.timerRemainingSeconds % 60;
+  elements.timer.textContent = `${minutes}:${String(seconds).padStart(2, "0")}`;
+  elements.timerItem.classList.toggle("is-urgent", state.timerRemainingSeconds <= 60);
+}
+
+function reportBestScoreStorageError(action, error) {
+  if (state.bestScoreStorageWarningShown) return;
+  state.bestScoreStorageWarningShown = true;
+  const details = error instanceof Error ? error.message : String(error);
+  appendLog(`Local best score ${action} failed · ${details}`, "error");
+}
+
+function loadBestScore() {
+  try {
+    const storedScore = window.localStorage.getItem(BEST_SCORE_STORAGE_KEY);
+    if (storedScore === null) return 0;
+    const score = Number(storedScore);
+    if (!Number.isSafeInteger(score) || score < 0) {
+      appendLog("Stored best score is invalid; starting at 000.", "warn");
+      return 0;
+    }
+    return score;
+  } catch (error) {
+    reportBestScoreStorageError("load", error);
+    return 0;
+  }
+}
+
+function saveBestScore() {
+  try {
+    window.localStorage.setItem(BEST_SCORE_STORAGE_KEY, String(state.bestScore));
+  } catch (error) {
+    reportBestScoreStorageError("save", error);
+  }
+}
+
+function awardPoints(points) {
+  state.score += points;
+  if (state.score > state.bestScore) {
+    state.bestScore = state.score;
+    saveBestScore();
+  }
+  updateScoreboard();
+}
+
+function updateTimedControls() {
+  const stopped = state.timerExpired || state.gameCompleted;
+  const program = state.levelPrograms[state.activeIndex];
+  elements.hintButton.disabled = stopped || program.solved;
+  elements.resetButton.disabled = stopped;
+  updateInstructionControls();
+  updateScanControls();
+}
+
+function updateGameTimer() {
+  if (state.timerDeadline === null || state.timerExpired || state.gameCompleted) return;
+  state.timerRemainingSeconds = Math.max(0, Math.ceil((state.timerDeadline - Date.now()) / 1000));
+  updateScoreboard();
+  if (state.timerRemainingSeconds === 0) expireGameTimer();
+}
+
+function startGameTimer() {
+  if (state.timerDeadline !== null || state.timerExpired || state.gameCompleted) return;
+  state.timerDeadline = Date.now() + GAME_DURATION_SECONDS * 1000;
+  updateGameTimer();
+  state.timerInterval = window.setInterval(updateGameTimer, 1000);
+  appendLog("12-minute game timer started", "info");
+}
+
+function expireGameTimer() {
+  if (state.timerExpired || state.gameCompleted) return;
+  state.timerExpired = true;
+  if (state.timerInterval !== null) {
+    window.clearInterval(state.timerInterval);
+    state.timerInterval = null;
+  }
+  state.robotPosition = { ...getCurrentRobotPosition(performance.now()) };
+  state.robotMode = "grid";
+  stopBayAnimation();
+  stopInstructionSequence();
+  drawBay();
+  setInstructionFeedback("Time expired. Refresh the page to start a new timed run.", "error");
+  setFeedback("The 12-minute timer ended. Your score remains saved if it set a new best.", "error");
+  setViewportState("TIME EXPIRED / SESSION ENDED", "alert");
+  updateScoreboard();
+  updateTimedControls();
+  appendLog("12-minute game timer expired · session ended", "error");
 }
 
 function runDiagnostics() {
@@ -1111,6 +1269,8 @@ function runDiagnostics() {
 }
 
 function revealHint() {
+  if (state.timerExpired || state.gameCompleted) return;
+  startGameTimer();
   const item = activeCase();
   const used = state.hintsUsed.get(item.id) || 0;
   const hintIndex = Math.min(used, item.hints.length - 1);
@@ -1121,6 +1281,7 @@ function revealHint() {
 }
 
 function resetCase() {
+  if (state.timerExpired || state.gameCompleted) return;
   cancelBugScan();
   stopBayAnimation();
   state.robotMode = "grid";
@@ -1176,7 +1337,8 @@ elements.instructionList.addEventListener("click", event => {
   const index = Number(button.dataset.commandIndex);
   const line = state.instructions[index];
   const program = state.levelPrograms[state.activeIndex];
-  if (!line || program.solved || state.scanRunning || (line.executed && !line.incorrect) || line.running) return;
+  if (!line || program.solved || state.timerExpired || state.gameCompleted || state.scanRunning || (line.executed && !line.incorrect) || line.running) return;
+  startGameTimer();
   const selecting = !line.selected;
   state.instructions.forEach(instruction => {
     instruction.selected = false;
@@ -1226,6 +1388,7 @@ elements.editor.addEventListener("keydown", event => {
   }
 });
 
+state.bestScore = loadBestScore();
 updateScoreboard();
 renderCase();
 appendLog("Console initialized · simulation link active", "success");

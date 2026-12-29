@@ -35,12 +35,15 @@
             <h1 id="page-title">Robotics <span>debug console</span></h1>
             <p class="intro-copy">Inspect the workcell, patch the robot program, and validate each level.</p>
           </div>
-          <div class="telemetry-strip" aria-label="Session telemetry">
-            <div class="telemetry-item"><span>PATCH SCORE</span><strong id="score-value">000</strong></div>
-            <div class="telemetry-divider"></div>
-            <div class="telemetry-item"><span>LEVELS CLEAR</span><strong id="progress-label">0 / 4</strong></div>
-          </div>
         </section>
+        <div class="telemetry-strip" aria-label="Game HUD">
+          <div class="telemetry-item"><span>LEVEL</span><strong id="level-value">L1</strong></div>
+          <div class="telemetry-item telemetry-timer"><span>12-MIN TIMER</span><strong id="timer-value">12:00</strong></div>
+          <div class="telemetry-item"><span>SCORE</span><strong id="score-value">000</strong></div>
+          <div class="telemetry-item"><span>DEBUG CYCLES</span><strong id="cycles-value">0</strong></div>
+          <div class="telemetry-item"><span>BEST SCORE</span><strong id="best-score-value">000</strong></div>
+          <div class="telemetry-item"><span>LEVELS CLEAR</span><strong id="progress-label">0 / 4</strong></div>
+        </div>
 
         <nav class="level-tabs" role="tablist" aria-label="Robot program levels">
           <button class="level-tab is-active" id="level-tab-0" type="button" role="tab" aria-selected="true" aria-controls="program-panel" data-level-index="0"><span>L1</span><small>CALIBRATE</small><i></i></button>

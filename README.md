@@ -19,6 +19,17 @@ level. The scan offers a non-spoiler hint and remains marked as used after
 resetting or revisiting that level.
 No game engine, build step, or paid API is required.
 
+## Timer and scoring
+
+The 12-minute timer starts with the first gameplay action (selecting an
+instruction, scanning, requesting a hint, attempting a patch, or running the
+program); source diagnostics do not start it. A correct patch awards 100
+points once per level, and completing a patched level awards 200 points once.
+Clearing all four levels awards one additional point for each second remaining.
+Debug cycles count non-empty program-run attempts, including attempts stopped
+by a collision. When time expires, gameplay controls are disabled. Best score
+is saved in the browser's local storage and remains available after reloading.
+
 ## Run it
 
 Open `index.html` in a modern browser, or open the project folder in VS Code and
@@ -35,6 +46,6 @@ assets/
     brand-mark.svg
 ```
 
-Edit the code in each case and run the built-in static checks to inspect its
-source. The console checks source patterns without executing submitted code.
-Patch hints, instruction validation, and log events run locally in the browser.
+Edit the code in each case and use Run diagnostics to inspect the source. The
+console checks source patterns without executing submitted code. Patch hints,
+instruction validation, scoring, and log events run locally in the browser.
