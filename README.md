@@ -27,8 +27,8 @@ Level 2 adds the M-01 magnetic floor and a new five-step route. The floor
 switch has five uses; each toggle consumes one. Program runs stay locked while
 the magnetic field is active. Once it is disabled, the player has two debug
 attempts; a run blocked by the active field does not consume an attempt.
-Switch uses and run attempts persist when changing levels or resetting the
-program.
+Switch state persists when changing levels. Resetting Level 2 restores M-01 to
+active and its five switch uses; remaining debug attempts are preserved.
 
 Level 3 is a longer barrier slalom with four obstacles. Its faulty second
 instruction boosts past the launch lane, so the following boost collides with
@@ -41,7 +41,8 @@ Level 4 is the final diagnostic course: a five-command slalom through five
 barriers, magnetic floor M-04, and laser gate G-04. Each hazard has its own
 reversible switch. The program cannot run until both hazards are off and line 3
 is patched from MOVE NORTH to MOVE SOUTH. Switch states remain set while
-changing levels or resetting the instruction program.
+changing levels; resetting Level 4 restores both hazards to active. Unsafe
+diagnostic previews and program runs are blocked while any route hazard is on.
 
 ## Timer and scoring
 
