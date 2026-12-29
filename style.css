@@ -321,8 +321,18 @@ h1 span {
   background: transparent;
 }
 
-.level-tab:hover {
+.level-tab:hover:not(:disabled) {
   background: rgba(22, 54, 62, 0.34);
+}
+
+.level-tab.is-locked {
+  color: #596b71;
+  cursor: not-allowed;
+}
+
+.level-tab.is-locked > span,
+.level-tab.is-locked small {
+  color: #596b71;
 }
 
 .level-tab.is-active {
@@ -857,6 +867,13 @@ h2 {
   font-family: var(--mono);
 }
 
+.instruction-command-wrap {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
 .instruction-number {
   color: #607b82;
   font-size: 8px;
@@ -866,6 +883,14 @@ h2 {
   color: #d0e1e2;
   font-size: 9px;
   letter-spacing: 0.04em;
+}
+
+.boost-speed-label {
+  color: var(--cyan);
+  font-family: var(--mono);
+  font-size: 6px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .instruction-state {

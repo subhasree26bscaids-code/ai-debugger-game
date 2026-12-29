@@ -30,6 +30,13 @@ attempts; a run blocked by the active field does not consume an attempt.
 Switch uses and run attempts persist when changing levels or resetting the
 program.
 
+Level 3 is a longer barrier slalom with four obstacles. Its faulty second
+instruction boosts past the launch lane, so the following boost collides with
+B-04. Patch line 2 from BOOST EAST to MOVE EAST, then run the complete route
+through the narrow gap to dock D-03. BOOST EAST moves three cells at twice the
+normal per-cell speed, checking each cell for collisions. Level 4 stays locked
+until the patched Level 3 route safely reaches its exit.
+
 ## Timer and scoring
 
 The 12-minute timer starts with the first gameplay action (selecting an

@@ -69,23 +69,36 @@ const route = [
   },
   {
     id: "03",
-    title: "Obstacle interlock",
-    file: "safety.js",
-    difficulty: "SAFETY",
-    category: "COLLISION CHECK",
-    description: "The arm should move only when enabled and the obstacle sensor is clear.",
-    starter: `function canMove(isEnabled, obstacleDetected) {
-  return isEnabled || obstacleDetected;
-}`,
+    title: "Barrier slalom",
+    file: "slalom.js",
+    difficulty: "SLALOM",
+    category: "BOOST / BARRIER NAVIGATION",
+    description: "Inspect the launch sequence, patch the overlong boost, and thread the narrow barrier gap to the exit.",
+    starter: `const launchStep = "BOOST EAST";
+const route = [
+  "MOVE EAST",
+  launchStep,
+  "BOOST EAST",
+  "MOVE NORTH",
+  "MOVE NORTH"
+];`,
+    patchedStarter: `const launchStep = "MOVE EAST";
+const route = [
+  "MOVE EAST",
+  launchStep,
+  "BOOST EAST",
+  "MOVE NORTH",
+  "MOVE NORTH"
+];`,
     hints: [
-      "Both conditions must be true for movement to be allowed.",
-      "A detected obstacle must block the move.",
-      "Use isEnabled && !obstacleDetected."
+      "BOOST EAST travels three cells. Compare the second line's distance with the narrow lane ahead.",
+      "The second boost carries DEBUG BOT into barrier B-04 before the planned launch point.",
+      "Replace line 2 BOOST EAST with MOVE EAST; keep the later boost."
     ],
     tests: [
-      { label: "Robot must be enabled", pattern: /isEnabled\s*&&/ },
-      { label: "Obstacle detection blocks movement", pattern: /!\s*obstacleDetected/ },
-      { label: "Both safety conditions are combined", pattern: /isEnabled\s*&&\s*!\s*obstacleDetected/ }
+      { label: "A five-step slalom route is defined", pattern: /const\s+route\s*=\s*\[/ },
+      { label: "Launch step clears the first barrier", pattern: /const\s+launchStep\s*=\s*"MOVE EAST"/ },
+      { label: "The route retains its timed boost", pattern: /"BOOST EAST"/ }
     ]
   },
   {
@@ -138,11 +151,34 @@ const LEVEL_TWO_BAY_LAYOUT = {
   exit: { x: 240, y: 240, width: 48, height: 48, id: "D-02" }
 };
 
+const LEVEL_THREE_BAY_LAYOUT = {
+  route: [
+    { x: 120, y: 360 },
+    { x: 168, y: 360 },
+    { x: 216, y: 360 },
+    { x: 264, y: 360 },
+    { x: 312, y: 360 },
+    { x: 360, y: 360 },
+    { x: 360, y: 312 },
+    { x: 360, y: 264 }
+  ],
+  barriers: [
+    { x: 144, y: 288, width: 48, height: 48, id: "B-01" },
+    { x: 288, y: 192, width: 48, height: 120, id: "B-02" },
+    { x: 384, y: 192, width: 48, height: 120, id: "B-03" },
+    { x: 384, y: 336, width: 48, height: 48, id: "B-04" }
+  ],
+  hazards: [],
+  exit: { x: 336, y: 240, width: 48, height: 48, id: "D-03" }
+};
+
+const COMMAND_MOVE_DURATION = 260;
+const BOOST_MOVE_DURATION = COMMAND_MOVE_DURATION / 2;
 const ROBOT_COMMANDS = [
   { name: "MOVE EAST", dx: 1, dy: 0, cells: 1 },
   { name: "MOVE NORTH", dx: 0, dy: -1, cells: 1 },
   { name: "MOVE SOUTH", dx: 0, dy: 1, cells: 1 },
-  { name: "BOOST EAST", dx: 1, dy: 0, cells: 3 },
+  { name: "BOOST EAST", dx: 1, dy: 0, cells: 3, duration: BOOST_MOVE_DURATION },
   { name: "MOVE WEST", dx: -1, dy: 0, cells: 1 }
 ];
 
@@ -162,10 +198,10 @@ const INSTRUCTION_PROGRAMS = [
     scanHint: "M-01 lies just above the intended route. Compare the marked move with the direction needed to reach the dock."
   },
   {
-    commands: ["MOVE SOUTH", "MOVE EAST", "MOVE NORTH", "MOVE EAST", "MOVE SOUTH"],
-    incorrectIndex: 3,
-    correctReplacement: "MOVE WEST",
-    scanHint: "The safety route has reached the center row. Inspect whether the next move returns toward the start or continues away."
+    commands: ["MOVE EAST", "BOOST EAST", "BOOST EAST", "MOVE NORTH", "MOVE NORTH"],
+    incorrectIndex: 1,
+    correctReplacement: "MOVE EAST",
+    scanHint: "The extra boost on line 2 overshoots the launch lane. Check the distance before the next boost."
   },
   {
     commands: ["MOVE EAST", "MOVE NORTH", "MOVE SOUTH", "MOVE WEST", "MOVE EAST"],
@@ -243,7 +279,6 @@ const BAY_WIDTH = 960;
 const BAY_HEIGHT = 540;
 const ROBOT_CELL_SIZE = 48;
 const ROBOT_RADIUS = 21;
-const COMMAND_MOVE_DURATION = 260;
 const BAY_ROUTE = [
   { x: 120, y: 264 },
   { x: 168, y: 264 },
@@ -290,6 +325,7 @@ const DEFAULT_BAY_LAYOUT = {
 function getBayLayout() {
   if (state.activeIndex === 0) return LEVEL_ONE_BAY_LAYOUT;
   if (state.activeIndex === 1) return LEVEL_TWO_BAY_LAYOUT;
+  if (state.activeIndex === 2) return LEVEL_THREE_BAY_LAYOUT;
   return DEFAULT_BAY_LAYOUT;
 }
 
@@ -400,8 +436,10 @@ function drawBay(time = performance.now()) {
   const context = bayContext;
   const layout = getBayLayout();
   const start = layout.route[0];
-  const focusedLevel = state.activeIndex < 2;
-  const focus = state.activeIndex === 0 ? { x: 216, y: 264 } : { x: 216, y: 312 };
+  const focusedLevel = state.activeIndex < 3;
+  const focus = state.activeIndex === 0
+    ? { x: 216, y: 264 }
+    : state.activeIndex === 1 ? { x: 216, y: 312 } : { x: 276, y: 300 };
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const idlePulse = reducedMotion ? 0.5 : (Math.sin(time / 420) + 1) / 2;
   context.clearRect(0, 0, BAY_WIDTH, BAY_HEIGHT);
@@ -409,7 +447,7 @@ function drawBay(time = performance.now()) {
   context.fillRect(0, 0, BAY_WIDTH, BAY_HEIGHT);
   context.save();
   if (focusedLevel) {
-    const zoom = 2;
+    const zoom = state.activeIndex === 2 ? 1.6 : 2;
     context.translate(BAY_WIDTH / 2 - focus.x * zoom, BAY_HEIGHT / 2 - focus.y * zoom);
     context.scale(zoom, zoom);
   }
@@ -653,13 +691,15 @@ function drawBay(time = performance.now()) {
 
   const botLabelX = robotPosition.x > 720 ? robotPosition.x - 135 : robotPosition.x + 28;
   const botLabelY = focusedLevel
-    ? (state.activeIndex === 0 ? robotPosition.y + 84 : robotPosition.y + 4)
+    ? state.activeIndex === 0 ? robotPosition.y + 84
+      : state.activeIndex === 1 ? robotPosition.y + 4 : robotPosition.y - 72
     : (robotPosition.y < 100 ? robotPosition.y + 38 : robotPosition.y - 23);
   drawBayLabel("DEBUG BOT", botLabelX, botLabelY, "#a4f8f0", 20);
 
   if (focusedLevel) {
-    const levelLabel = state.activeIndex === 0 ? "L1 / BEGINNER CORRIDOR" : "L2 / MAGNETIC CORRIDOR";
-    drawBayLabel(levelLabel, 120, state.activeIndex === 0 ? 164 : 212, "#77939b", 14);
+    const levelLabels = ["L1 / BEGINNER CORRIDOR", "L2 / MAGNETIC CORRIDOR", "L3 / BARRIER SLALOM"];
+    const labelY = state.activeIndex === 1 ? 212 : 164;
+    drawBayLabel(levelLabels[state.activeIndex], 120, labelY, "#77939b", 14);
   } else {
     drawBayLabel("BAY 01 / GRID 48", 51, 68, "#77939b");
     drawBayLabel("N", 892, 72, "#88a6ac");
@@ -815,7 +855,7 @@ function startNextCommandCell(time) {
       angle: Math.atan2(command.dy, command.dx)
     },
     startTime: time,
-    duration: COMMAND_MOVE_DURATION
+    duration: command.duration || COMMAND_MOVE_DURATION
   };
 }
 
@@ -823,7 +863,7 @@ function startNextInstruction(time) {
   if (state.executionQueue.length === 0) {
     const program = state.levelPrograms[state.activeIndex];
     if (program.solved) {
-      if (state.activeIndex < 2 && !isRobotAtExit()) {
+      if (state.activeIndex < 3 && !isRobotAtExit()) {
         program.executionHalted = true;
         setInstructionFeedback("Sequence finished outside the exit dock. Reset and inspect the route before retrying.", "error");
         setViewportState("EXIT DOCK NOT REACHED / RESET REQUIRED", "alert");
@@ -846,7 +886,17 @@ function startNextInstruction(time) {
   state.remainingCommandSteps = command.cells;
   state.instructions[index].running = true;
   renderInstructions();
-  appendLog(`Executing line ${String(index + 1).padStart(2, "0")} · ${command.name}`, "info");
+  const lineLabel = `Executing line ${String(index + 1).padStart(2, "0")} · ${command.name}`;
+  const isBoost = command.name === "BOOST EAST";
+  setInstructionFeedback(
+    isBoost ? "BOOST EAST engaged · 3 cells at 2x speed." : `${lineLabel}.`,
+    isBoost ? "success" : ""
+  );
+  setViewportState(
+    isBoost ? "BOOST EAST / 3 CELLS / 2X SPEED" : "INSTRUCTION SEQUENCE RUNNING",
+    isBoost ? "complete" : ""
+  );
+  appendLog(isBoost ? `${lineLabel} · 3 cells at 2x speed` : lineLabel, "info");
   startNextCommandCell(time);
 }
 
@@ -1216,9 +1266,13 @@ function renderInstructions() {
       line.wrongAttempt && "is-error"
     ].filter(Boolean).join(" ");
     const canSelectExecutedFault = line.incorrect && !program.solved;
-    return `<button class="${classes}" type="button" data-command-index="${index}" aria-pressed="${line.selected}" aria-label="Instruction ${index + 1}: ${line.command}, ${status}"${program.solved || state.scanRunning || state.timerExpired || state.gameCompleted || (line.executed && !canSelectExecutedFault) || line.running ? " disabled" : ""}>
+    const commandDescription = line.command === "BOOST EAST" ? "BOOST EAST, three cells at twice speed" : line.command;
+    return `<button class="${classes}" type="button" data-command-index="${index}" aria-pressed="${line.selected}" aria-label="Instruction ${index + 1}: ${commandDescription}, ${status}"${program.solved || state.scanRunning || state.timerExpired || state.gameCompleted || (line.executed && !canSelectExecutedFault) || line.running ? " disabled" : ""}>
       <span class="instruction-number">${String(index + 1).padStart(2, "0")}</span>
-      <code class="instruction-command">${line.command}</code>
+      <span class="instruction-command-wrap">
+        <code class="instruction-command">${line.command}</code>
+        ${line.command === "BOOST EAST" ? '<span class="boost-speed-label">3 CELLS · 2X</span>' : ""}
+      </span>
       <span class="instruction-state">${status}</span>
     </button>`;
   }).join("");
@@ -1259,12 +1313,22 @@ function renderLevelTabs() {
   const tabs = elements.levelTabs.querySelectorAll("[data-level-index]");
   tabs.forEach((tab, index) => {
     const active = index === state.activeIndex;
+    const locked = isLevelLocked(index);
     tab.classList.toggle("is-active", active);
     tab.classList.toggle("is-solved", state.completed.has(cases[index].id));
+    tab.classList.toggle("is-locked", locked);
     tab.setAttribute("aria-selected", String(active));
+    tab.setAttribute("aria-disabled", String(locked));
+    tab.disabled = locked;
+    tab.title = locked ? "Complete Level 3 with a correct patch and safe exit to unlock Level 4." : "";
+    if (index === 3) tab.querySelector("small").textContent = locked ? "LOCKED" : cases[index].difficulty;
     tab.tabIndex = active ? 0 : -1;
   });
   elements.programPanel.setAttribute("aria-labelledby", `level-tab-${state.activeIndex}`);
+}
+
+function isLevelLocked(index) {
+  return index === 3 && !state.completed.has(cases[2].id);
 }
 
 function renderTests(results) {
@@ -1563,7 +1627,7 @@ function resetCase() {
 
 elements.levelTabs.addEventListener("click", event => {
   const button = event.target.closest("[data-level-index]");
-  if (!button) return;
+  if (!button || button.disabled) return;
   cancelBugScan();
   interruptActiveInstructionRun();
   state.activeIndex = Number(button.dataset.levelIndex);
@@ -1574,11 +1638,15 @@ elements.levelTabs.addEventListener("click", event => {
 elements.levelTabs.addEventListener("keydown", event => {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
   event.preventDefault();
-  cancelBugScan();
-  interruptActiveInstructionRun();
   const nextIndex = event.key === "Home" ? 0
     : event.key === "End" ? cases.length - 1
       : (state.activeIndex + (event.key === "ArrowRight" ? 1 : -1) + cases.length) % cases.length;
+  if (isLevelLocked(nextIndex)) {
+    setInstructionFeedback("Level 4 is locked. Patch the Level 3 fault and reach its exit to unlock it.", "error");
+    return;
+  }
+  cancelBugScan();
+  interruptActiveInstructionRun();
   state.activeIndex = nextIndex;
   renderCase();
   elements.levelTabs.querySelector(`[data-level-index="${nextIndex}"]`).focus();
