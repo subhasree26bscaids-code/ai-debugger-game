@@ -46,7 +46,7 @@
         </div>
 
         <nav class="level-tabs" role="tablist" aria-label="Robot program levels">
-          <button class="level-tab is-active" id="level-tab-0" type="button" role="tab" aria-selected="true" aria-controls="program-panel" data-level-index="0"><span>L1</span><small>CALIBRATE</small><i></i></button>
+          <button class="level-tab is-active" id="level-tab-0" type="button" role="tab" aria-selected="true" aria-controls="program-panel" data-level-index="0"><span>L1</span><small>BEGINNER</small><i></i></button>
           <button class="level-tab" id="level-tab-1" type="button" role="tab" aria-selected="false" aria-controls="program-panel" data-level-index="1"><span>L2</span><small>TRANSFER</small><i></i></button>
           <button class="level-tab" id="level-tab-2" type="button" role="tab" aria-selected="false" aria-controls="program-panel" data-level-index="2"><span>L3</span><small>SAFETY</small><i></i></button>
           <button class="level-tab" id="level-tab-3" type="button" role="tab" aria-selected="false" aria-controls="program-panel" data-level-index="3"><span>L4</span><small>PRECISION</small><i></i></button>
@@ -66,19 +66,19 @@
 
             <div class="viewport-frame">
               <div class="view-overlay"><span>CAM-01</span><span>TOP DOWN</span></div>
-              <canvas class="workcell-canvas" id="bay-canvas" width="960" height="540" role="img" aria-label="Top-down robot test bay with a cyan DEBUG BOT, grid-cell route, barriers, hazard H-01, and glowing exit dock.">
+              <canvas class="workcell-canvas" id="bay-canvas" width="960" height="540" role="img" aria-label="Beginner corridor with DEBUG BOT, one barrier, and an exit dock.">
                 Your browser does not support the canvas simulation.
               </canvas>
               <div id="viewport-state" class="viewport-state"><span></span> READY FOR PATCH</div>
             </div>
 
             <div class="object-legend" aria-label="Workcell object legend">
-              <div class="legend-heading"><span>OBJECT LEGEND</span><span>6 OBJECTS</span></div>
+              <div class="legend-heading"><span>OBJECT LEGEND</span><span id="legend-object-count">5 OBJECTS</span></div>
               <div class="legend-items">
                 <span class="legend-item"><i class="legend-swatch robot"></i>DEBUG BOT</span>
                 <span class="legend-item"><i class="legend-swatch start"></i>Start point</span>
                 <span class="legend-item"><i class="legend-swatch barrier"></i>Barrier</span>
-                <span class="legend-item"><i class="legend-swatch hazard"></i>Hazard</span>
+                <span class="legend-item" data-legend-hazard hidden><i class="legend-swatch hazard"></i>Hazard</span>
                 <span class="legend-item"><i class="legend-swatch exit"></i>Exit dock</span>
                 <span class="legend-item"><i class="legend-swatch path"></i>Navigation route</span>
               </div>
@@ -90,14 +90,14 @@
             <div class="panel-titlebar program-titlebar">
               <div>
                 <p class="eyebrow">ROBOT PROGRAM <span class="titlebar-slash">/ <span id="case-id">L1</span></span></p>
-                <h2 id="case-title">Approach calibration</h2>
+                <h2 id="case-title">Beginner corridor</h2>
                 <p id="case-description" class="case-description"></p>
               </div>
-              <span id="case-difficulty" class="difficulty-tag">CALIBRATE</span>
+              <span id="case-difficulty" class="difficulty-tag">BEGINNER</span>
             </div>
 
             <div class="editor-toolbar">
-              <div class="file-tab"><span class="file-dot"></span><span id="file-name">approach.js</span><span class="dirty-mark" aria-label="Unsaved changes">*</span></div>
+              <div class="file-tab"><span class="file-dot"></span><span id="file-name">corridor.js</span><span class="dirty-mark" aria-label="Unsaved changes">*</span></div>
               <span class="language-label"><i></i> JAVASCRIPT</span>
             </div>
             <div class="editor-wrap">

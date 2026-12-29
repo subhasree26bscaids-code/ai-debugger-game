@@ -19,6 +19,10 @@ level. The scan offers a non-spoiler hint and remains marked as used after
 resetting or revisiting that level.
 No game engine, build step, or paid API is required.
 
+Level 1 is a beginner corridor: inspect the five-command route, patch its
+single faulty turn, and run the corrected program to reach the exit around
+one barrier.
+
 ## Timer and scoring
 
 The 12-minute timer starts with the first gameplay action (selecting an

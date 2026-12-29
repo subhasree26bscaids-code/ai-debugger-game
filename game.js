@@ -3,23 +3,34 @@
 const cases = [
   {
     id: "01",
-    title: "Approach calibration",
-    file: "approach.js",
-    difficulty: "CALIBRATE",
-    category: "POSITIONING",
-    description: "The arm is calculating its approach offset in the wrong direction.",
-    starter: `function getApproachOffset(targetX, currentX) {
-  return currentX - targetX;
-}`,
+    title: "Beginner corridor",
+    file: "corridor.js",
+    difficulty: "BEGINNER",
+    category: "CORRIDOR NAVIGATION",
+    description: "Inspect the route, patch its faulty move, and guide DEBUG BOT around one barrier to the exit dock.",
+    starter: `const route = [
+  "MOVE EAST",
+  "MOVE WEST",
+  "MOVE EAST",
+  "MOVE EAST",
+  "MOVE SOUTH"
+];`,
+    patchedStarter: `const route = [
+  "MOVE EAST",
+  "MOVE NORTH",
+  "MOVE EAST",
+  "MOVE EAST",
+  "MOVE SOUTH"
+];`,
     hints: [
-      "An approach offset is the target coordinate relative to the current position.",
-      "Swap the order of the two coordinates in the subtraction.",
-      "Return targetX - currentX so the movement points toward the target."
+      "The barrier blocks the straight corridor. Look for a move that takes the bot around it.",
+      "The faulty move sends the bot back toward the start instead of around the barrier.",
+      "Replace MOVE WEST with MOVE NORTH to reach the exit."
     ],
     tests: [
-      { label: "Offset is measured from current position", pattern: /targetX\s*-\s*currentX/ },
-      { label: "Target coordinate is used", pattern: /targetX/ },
-      { label: "Current coordinate is used", pattern: /currentX/ }
+      { label: "A route is defined", pattern: /const\s+route\s*=\s*\[/ },
+      { label: "Route turns around the barrier", pattern: /"MOVE NORTH"/ },
+      { label: "Route enters the exit dock", pattern: /"MOVE SOUTH"/ }
     ]
   },
   {
@@ -85,6 +96,20 @@ const cases = [
   }
 ];
 
+const LEVEL_ONE_BAY_LAYOUT = {
+  route: [
+    { x: 120, y: 264 },
+    { x: 168, y: 264 },
+    { x: 168, y: 216 },
+    { x: 216, y: 216 },
+    { x: 264, y: 216 },
+    { x: 264, y: 264 }
+  ],
+  barriers: [{ x: 196, y: 240, width: 40, height: 48, id: "B-01" }],
+  hazards: [],
+  exit: { x: 240, y: 240, width: 48, height: 48, id: "D-01" }
+};
+
 const ROBOT_COMMANDS = [
   { name: "MOVE EAST", dx: 1, dy: 0, cells: 1 },
   { name: "MOVE NORTH", dx: 0, dy: -1, cells: 1 },
@@ -95,10 +120,10 @@ const ROBOT_COMMANDS = [
 
 const INSTRUCTION_PROGRAMS = [
   {
-    commands: ["MOVE EAST", "MOVE WEST", "MOVE NORTH", "MOVE SOUTH", "MOVE WEST"],
+    commands: ["MOVE EAST", "MOVE WEST", "MOVE EAST", "MOVE EAST", "MOVE SOUTH"],
     incorrectIndex: 1,
-    correctReplacement: "MOVE EAST",
-    scanHint: "Follow the first two movements from the start. The second one undoes the progress made by the first."
+    correctReplacement: "MOVE NORTH",
+    scanHint: "The faulty movement sends DEBUG BOT back toward the start instead of around the corridor barrier."
   },
   {
     commands: ["MOVE NORTH", "MOVE EAST", "MOVE NORTH", "MOVE WEST", "MOVE NORTH"],
@@ -221,6 +246,18 @@ const BAY_BARRIERS = [
 const BAY_HAZARDS = [
   { x: 168, y: 168, radius: 14, id: "H-01" }
 ];
+
+const DEFAULT_BAY_LAYOUT = {
+  route: BAY_ROUTE,
+  barriers: BAY_BARRIERS,
+  hazards: BAY_HAZARDS,
+  exit: { x: 792, y: 216, width: 96, height: 96, id: "D-01" }
+};
+
+function getBayLayout() {
+  return state.activeIndex === 0 ? LEVEL_ONE_BAY_LAYOUT : DEFAULT_BAY_LAYOUT;
+}
+
 const bayCanvas = document.querySelector("#bay-canvas");
 const bayContext = bayCanvas.getContext("2d");
 
@@ -249,6 +286,9 @@ const elements = {
   levelHud: document.querySelector("#level-value"),
   timer: document.querySelector("#timer-value"),
   timerItem: document.querySelector(".telemetry-timer"),
+  legendObjectCount: document.querySelector("#legend-object-count"),
+  legendHazard: document.querySelector("[data-legend-hazard]"),
+  legendItems: document.querySelector(".object-legend"),
   cycles: document.querySelector("#cycles-value"),
   streak: document.querySelector("#streak-value"),
   progressLabel: document.querySelector("#progress-label"),
@@ -276,16 +316,17 @@ function drawBayLabel(text, x, y, color, size) {
 }
 
 function getRobotPosition(progress) {
-  const segmentLengths = BAY_ROUTE.slice(1).map((point, index) => {
-    const start = BAY_ROUTE[index];
+  const route = getBayLayout().route;
+  const segmentLengths = route.slice(1).map((point, index) => {
+    const start = route[index];
     return Math.hypot(point.x - start.x, point.y - start.y);
   });
   const distance = segmentLengths.reduce((total, length) => total + length, 0) * progress;
   let remaining = distance;
 
   for (let index = 0; index < segmentLengths.length; index += 1) {
-    const start = BAY_ROUTE[index];
-    const end = BAY_ROUTE[index + 1];
+    const start = route[index];
+    const end = route[index + 1];
     const length = segmentLengths[index];
     if (remaining <= length || index === segmentLengths.length - 1) {
       const fraction = length === 0 ? 0 : Math.min(remaining / length, 1);
@@ -298,7 +339,7 @@ function getRobotPosition(progress) {
     remaining -= length;
   }
 
-  return { ...BAY_ROUTE[0], angle: 0 };
+  return { ...route[0], angle: 0 };
 }
 
 function getCurrentRobotPosition(time) {
@@ -315,11 +356,20 @@ function getCurrentRobotPosition(time) {
 
 function drawBay(time = performance.now()) {
   const context = bayContext;
+  const layout = getBayLayout();
+  const start = layout.route[0];
+  const beginnerCorridor = state.activeIndex === 0;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const idlePulse = reducedMotion ? 0.5 : (Math.sin(time / 420) + 1) / 2;
   context.clearRect(0, 0, BAY_WIDTH, BAY_HEIGHT);
   context.fillStyle = "#0b151c";
   context.fillRect(0, 0, BAY_WIDTH, BAY_HEIGHT);
+  context.save();
+  if (beginnerCorridor) {
+    const zoom = 2;
+    context.translate(BAY_WIDTH / 2 - 216 * zoom, BAY_HEIGHT / 2 - 264 * zoom);
+    context.scale(zoom, zoom);
+  }
 
   for (let x = 0; x <= BAY_WIDTH; x += 24) {
     const major = x % 48 === 0;
@@ -342,18 +392,20 @@ function drawBay(time = performance.now()) {
     context.stroke();
   }
 
-  context.strokeStyle = "#45636b";
-  context.lineWidth = 2;
-  context.strokeRect(32, 32, 896, 476);
-  context.setLineDash([4, 8]);
-  context.strokeStyle = "rgba(109, 149, 157, 0.38)";
-  context.lineWidth = 1;
-  context.strokeRect(48, 48, 864, 444);
-  context.setLineDash([]);
+  if (!beginnerCorridor) {
+    context.strokeStyle = "#45636b";
+    context.lineWidth = 2;
+    context.strokeRect(32, 32, 896, 476);
+    context.setLineDash([4, 8]);
+    context.strokeStyle = "rgba(109, 149, 157, 0.38)";
+    context.lineWidth = 1;
+    context.strokeRect(48, 48, 864, 444);
+    context.setLineDash([]);
+  }
 
   context.save();
   context.beginPath();
-  BAY_ROUTE.forEach((point, index) => {
+  layout.route.forEach((point, index) => {
     if (index === 0) context.moveTo(point.x, point.y);
     else context.lineTo(point.x, point.y);
   });
@@ -371,14 +423,14 @@ function drawBay(time = performance.now()) {
 
   context.save();
   context.fillStyle = "rgba(112, 243, 220, 0.68)";
-  BAY_ROUTE.slice(1).forEach(point => {
+  layout.route.slice(1).forEach(point => {
     context.beginPath();
     context.arc(point.x, point.y, 3.5, 0, Math.PI * 2);
     context.fill();
   });
   context.restore();
 
-  BAY_BARRIERS.forEach(barrier => {
+  layout.barriers.forEach(barrier => {
     context.save();
     context.fillStyle = "rgba(255, 94, 111, 0.16)";
     context.strokeStyle = "#ff7881";
@@ -400,10 +452,10 @@ function drawBay(time = performance.now()) {
       context.stroke();
     }
     context.restore();
-    drawBayLabel(barrier.id, barrier.x + 5, barrier.y + barrier.height / 2 + 4, "#ffb3b7");
+    drawBayLabel(barrier.id, barrier.x + 3, barrier.y + barrier.height / 2 + 4, "#ffb3b7", 12);
   });
 
-  BAY_HAZARDS.forEach(hazard => {
+  layout.hazards.forEach(hazard => {
     context.save();
     context.strokeStyle = "rgba(255, 120, 129, 0.42)";
     context.lineWidth = 1.5;
@@ -437,21 +489,27 @@ function drawBay(time = performance.now()) {
   context.fillStyle = "rgba(49, 226, 193, 0.1)";
   context.strokeStyle = "#54e3c7";
   context.lineWidth = 2;
-  context.fillRect(792, 216, 96, 96);
-  context.strokeRect(792, 216, 96, 96);
+  context.fillRect(layout.exit.x, layout.exit.y, layout.exit.width, layout.exit.height);
+  context.strokeRect(layout.exit.x, layout.exit.y, layout.exit.width, layout.exit.height);
   context.shadowBlur = 0;
   context.strokeStyle = "rgba(93, 239, 211, 0.65)";
   context.lineWidth = 1;
-  context.strokeRect(804, 228, 72, 72);
+  const dockInset = Math.min(12, Math.round(Math.min(layout.exit.width, layout.exit.height) * 0.16));
+  context.strokeRect(
+    layout.exit.x + dockInset,
+    layout.exit.y + dockInset,
+    layout.exit.width - dockInset * 2,
+    layout.exit.height - dockInset * 2
+  );
   context.beginPath();
-  context.moveTo(816, 240);
-  context.lineTo(816, 288);
-  context.moveTo(864, 240);
-  context.lineTo(864, 288);
+  context.moveTo(layout.exit.x + dockInset * 2, layout.exit.y + dockInset * 2);
+  context.lineTo(layout.exit.x + dockInset * 2, layout.exit.y + layout.exit.height - dockInset * 2);
+  context.moveTo(layout.exit.x + layout.exit.width - dockInset * 2, layout.exit.y + dockInset * 2);
+  context.lineTo(layout.exit.x + layout.exit.width - dockInset * 2, layout.exit.y + layout.exit.height - dockInset * 2);
   context.stroke();
   context.restore();
-  drawBayLabel("EXIT DOCK", 806, 207, "#8af2df");
-  drawBayLabel("D-01", 828, 268, "#b9fff1");
+  drawBayLabel("EXIT DOCK", layout.exit.x + 14, layout.exit.y - 9, "#8af2df");
+  drawBayLabel(layout.exit.id, layout.exit.x + layout.exit.width / 2 - 12, layout.exit.y + layout.exit.height / 2 + 4, "#b9fff1");
 
   context.save();
   context.strokeStyle = "#5be9d3";
@@ -459,19 +517,19 @@ function drawBay(time = performance.now()) {
   context.shadowColor = "#4be1cc";
   context.shadowBlur = 12;
   context.beginPath();
-  context.arc(120, 264, 9, 0, Math.PI * 2);
+  context.arc(start.x, start.y, 9, 0, Math.PI * 2);
   context.stroke();
   context.beginPath();
-  context.arc(120, 264, 4, 0, Math.PI * 2);
+  context.arc(start.x, start.y, 4, 0, Math.PI * 2);
   context.fillStyle = "#7affdf";
   context.fill();
   context.restore();
-  drawBayLabel("START / S-01", 76, 318, "#78f0d9");
+  drawBayLabel("START / S-01", start.x - 44, start.y + 54, "#78f0d9");
 
   const robotPosition = getCurrentRobotPosition(time);
   const glow = 12 + idlePulse * 12;
   context.save();
-  context.translate(120, 264);
+  context.translate(start.x, start.y);
   context.shadowColor = "#4be1cc";
   context.shadowBlur = glow;
   context.globalAlpha = 0.38 + idlePulse * 0.3;
@@ -517,19 +575,25 @@ function drawBay(time = performance.now()) {
   context.restore();
 
   const botLabelX = robotPosition.x > 720 ? robotPosition.x - 135 : robotPosition.x + 28;
-  const botLabelY = robotPosition.y < 100 ? robotPosition.y + 38 : robotPosition.y - 23;
+  const botLabelY = beginnerCorridor ? robotPosition.y + 84
+    : robotPosition.y < 100 ? robotPosition.y + 38 : robotPosition.y - 23;
   drawBayLabel("DEBUG BOT", botLabelX, botLabelY, "#a4f8f0", 20);
 
-  drawBayLabel("BAY 01 / GRID 48", 51, 68, "#77939b");
-  drawBayLabel("N", 892, 72, "#88a6ac");
-  context.strokeStyle = "#88a6ac";
-  context.beginPath();
-  context.moveTo(899, 88);
-  context.lineTo(899, 66);
-  context.lineTo(895, 74);
-  context.moveTo(899, 66);
-  context.lineTo(903, 74);
-  context.stroke();
+  if (beginnerCorridor) {
+    drawBayLabel("L1 / BEGINNER CORRIDOR", 120, 164, "#77939b", 14);
+  } else {
+    drawBayLabel("BAY 01 / GRID 48", 51, 68, "#77939b");
+    drawBayLabel("N", 892, 72, "#88a6ac");
+    context.strokeStyle = "#88a6ac";
+    context.beginPath();
+    context.moveTo(899, 88);
+    context.lineTo(899, 66);
+    context.lineTo(895, 74);
+    context.moveTo(899, 66);
+    context.lineTo(903, 74);
+    context.stroke();
+  }
+  context.restore();
 }
 
 function resizeBayCanvas() {
@@ -581,7 +645,7 @@ function renderBayFrame(time) {
 }
 
 function findBarrierAtCell(position) {
-  return BAY_BARRIERS.find(barrier => {
+  return getBayLayout().barriers.find(barrier => {
     const nearestX = Math.max(barrier.x, Math.min(position.x, barrier.x + barrier.width));
     const nearestY = Math.max(barrier.y, Math.min(position.y, barrier.y + barrier.height));
     const dx = position.x - nearestX;
@@ -591,7 +655,7 @@ function findBarrierAtCell(position) {
 }
 
 function findHazardAtCell(position) {
-  return BAY_HAZARDS.find(hazard => {
+  return getBayLayout().hazards.find(hazard => {
     const dx = position.x - hazard.x;
     const dy = position.y - hazard.y;
     const collisionRadius = ROBOT_RADIUS + hazard.radius;
@@ -604,6 +668,14 @@ function isRobotCellInBounds(position) {
     && position.x <= BAY_WIDTH - 32 - ROBOT_RADIUS
     && position.y >= 32 + ROBOT_RADIUS
     && position.y <= BAY_HEIGHT - 32 - ROBOT_RADIUS;
+}
+
+function isRobotAtExit() {
+  const { exit } = getBayLayout();
+  return state.robotPosition.x >= exit.x + ROBOT_RADIUS
+    && state.robotPosition.x <= exit.x + exit.width - ROBOT_RADIUS
+    && state.robotPosition.y >= exit.y + ROBOT_RADIUS
+    && state.robotPosition.y <= exit.y + exit.height - ROBOT_RADIUS;
 }
 
 function stopInstructionSequence() {
@@ -670,6 +742,14 @@ function startNextInstruction(time) {
   if (state.executionQueue.length === 0) {
     const program = state.levelPrograms[state.activeIndex];
     if (program.solved) {
+      if (state.activeIndex === 0 && !isRobotAtExit()) {
+        program.executionHalted = true;
+        setInstructionFeedback("Sequence finished, but DEBUG BOT did not reach the exit dock. Reset and inspect the corridor route.", "error");
+        setViewportState("EXIT DOCK NOT REACHED / RESET REQUIRED", "alert");
+        appendLog("L1 sequence finished outside exit dock · reset and inspect the route", "warn");
+        renderInstructions();
+        return;
+      }
       completeLevel(program);
     } else {
       setInstructionFeedback("Sequence finished, but the marked fault remains. Select it and apply the required patch.", "error");
@@ -806,11 +886,16 @@ function patchSelectedInstructions() {
   program.executionHalted = false;
   stopBayAnimation();
   state.robotMode = "grid";
-  state.robotPosition = { ...BAY_ROUTE[0], angle: 0 };
+  state.robotPosition = { ...getBayLayout().route[0], angle: 0 };
   state.robotProgress = 0;
   if (!program.pointsAwarded) {
     program.pointsAwarded = true;
     awardPoints(PATCH_REWARD_POINTS);
+  }
+  if (elements.editor.value === activeCase().starter && activeCase().patchedStarter) {
+    elements.editor.value = activeCase().patchedStarter;
+    updateEditorLines();
+    renderTests(null);
   }
   elements.instructionReplacement.value = "";
   renderInstructions();
@@ -841,7 +926,7 @@ function executePatchedInstructions() {
   updateScoreboard();
   stopBayAnimation();
   state.robotMode = "grid";
-  state.robotPosition = { ...BAY_ROUTE[0], angle: 0 };
+  state.robotPosition = { ...getBayLayout().route[0], angle: 0 };
   state.robotProgress = 0;
   state.instructions.forEach(line => {
     line.selected = false;
@@ -1080,7 +1165,7 @@ function renderCase() {
   cancelInstructionSequence();
   stopBayAnimation();
   state.robotMode = "grid";
-  state.robotPosition = { ...BAY_ROUTE[0], angle: 0 };
+  state.robotPosition = { ...getBayLayout().route[0], angle: 0 };
   state.robotProgress = 0;
   state.instructions = program.lines;
   elements.instructionReplacement.value = "";
@@ -1092,8 +1177,17 @@ function renderCase() {
   elements.caseTitle.textContent = item.title;
   elements.caseDescription.textContent = item.description;
   elements.fileName.textContent = item.file;
-  elements.editor.value = item.starter;
-  elements.coachMessage.textContent = "Read the function carefully. I'll give you a nudge if you need one.";
+  elements.editor.value = program.solved ? item.patchedStarter || item.starter : item.starter;
+  const layout = getBayLayout();
+  elements.legendHazard.hidden = layout.hazards.length === 0;
+  elements.legendObjectCount.textContent = `${elements.legendItems.querySelectorAll(".legend-item:not([hidden])").length} OBJECTS`;
+  const objects = [
+    `${layout.barriers.length === 1 ? "one" : layout.barriers.length} barrier${layout.barriers.length === 1 ? "" : "s"}`,
+    ...layout.hazards.map(hazard => `hazard ${hazard.id}`),
+    "exit dock"
+  ];
+  bayCanvas.setAttribute("aria-label", `Top-down robot test bay with a cyan DEBUG BOT, grid-cell route, ${objects.join(", ")}.`);
+  elements.coachMessage.textContent = "Inspect the program and workcell, then patch the marked fault.";
   elements.hintButton.innerHTML = '<span class="spark-icon" aria-hidden="true">+</span>Request patch hint';
   elements.hintButton.disabled = program.solved;
   elements.runButton.textContent = "";
@@ -1285,11 +1379,12 @@ function resetCase() {
   cancelBugScan();
   stopBayAnimation();
   state.robotMode = "grid";
-  state.robotPosition = { ...BAY_ROUTE[0], angle: 0 };
+  state.robotPosition = { ...getBayLayout().route[0], angle: 0 };
   state.robotProgress = 0;
   resetInstructionProgram();
   drawBay();
-  elements.editor.value = activeCase().starter;
+  const item = activeCase();
+  elements.editor.value = state.levelPrograms[state.activeIndex].solved ? item.patchedStarter || item.starter : item.starter;
   state.checks = null;
   elements.coachMessage.textContent = "Code reset. Take another look and patch the underlying logic.";
   setFeedback("Original code restored. Run diagnostics when you're ready.", "");
@@ -1393,4 +1488,4 @@ updateScoreboard();
 renderCase();
 appendLog("Console initialized · simulation link active", "success");
 appendLog("Safety interlocks online · Bay 01 ready", "info");
-appendLog("L1 program loaded · approach.js", "info");
+appendLog(`L1 program loaded · ${cases[0].file}`, "info");

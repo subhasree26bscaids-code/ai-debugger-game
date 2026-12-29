@@ -527,6 +527,10 @@ h2 {
   white-space: nowrap;
 }
 
+.legend-item[hidden] {
+  display: none;
+}
+
 .legend-swatch {
   width: 10px;
   height: 10px;
