@@ -47,7 +47,7 @@
 
         <nav class="level-tabs" role="tablist" aria-label="Robot program levels">
           <button class="level-tab is-active" id="level-tab-0" type="button" role="tab" aria-selected="true" aria-controls="program-panel" data-level-index="0"><span>L1</span><small>BEGINNER</small><i></i></button>
-          <button class="level-tab" id="level-tab-1" type="button" role="tab" aria-selected="false" aria-controls="program-panel" data-level-index="1"><span>L2</span><small>TRANSFER</small><i></i></button>
+          <button class="level-tab" id="level-tab-1" type="button" role="tab" aria-selected="false" aria-controls="program-panel" data-level-index="1"><span>L2</span><small>MAGNETIC</small><i></i></button>
           <button class="level-tab" id="level-tab-2" type="button" role="tab" aria-selected="false" aria-controls="program-panel" data-level-index="2"><span>L3</span><small>SAFETY</small><i></i></button>
           <button class="level-tab" id="level-tab-3" type="button" role="tab" aria-selected="false" aria-controls="program-panel" data-level-index="3"><span>L4</span><small>PRECISION</small><i></i></button>
           <div class="tab-spacer"></div>
@@ -77,8 +77,8 @@
               <div class="legend-items">
                 <span class="legend-item"><i class="legend-swatch robot"></i>DEBUG BOT</span>
                 <span class="legend-item"><i class="legend-swatch start"></i>Start point</span>
-                <span class="legend-item"><i class="legend-swatch barrier"></i>Barrier</span>
-                <span class="legend-item" data-legend-hazard hidden><i class="legend-swatch hazard"></i>Hazard</span>
+                <span class="legend-item" data-legend-barrier><i class="legend-swatch barrier"></i>Barrier</span>
+                <span class="legend-item" data-legend-hazard hidden><i class="legend-swatch hazard"></i><span id="legend-hazard-label">Hazard</span></span>
                 <span class="legend-item"><i class="legend-swatch exit"></i>Exit dock</span>
                 <span class="legend-item"><i class="legend-swatch path"></i>Navigation route</span>
               </div>
@@ -124,6 +124,17 @@
                 <button id="patch-instructions" class="instruction-button" type="button" disabled>Apply patch</button>
                 <button id="execute-instructions" class="instruction-button execute-button" type="button" aria-keyshortcuts="R" disabled>Run program <span class="instruction-shortcut" aria-hidden="true">R</span></button>
               </div>
+              <section id="level-resource-panel" class="level-resource-panel" aria-label="Level 2 safety resources" hidden>
+                <div class="level-resource-info">
+                  <span id="magnetic-status" class="magnetic-status" role="status" aria-live="polite">MAGNETIC FLOOR ACTIVE · RUNS LOCKED</span>
+                  <span class="resource-note">Each toggle consumes one switch use; each program run consumes one attempt.</span>
+                  <div class="resource-counts">
+                    <span>SWITCH USES <strong id="switch-uses-value">5</strong></span>
+                    <span>RUNS LEFT <strong id="attempts-remaining-value">2</strong></span>
+                  </div>
+                </div>
+                <button id="magnetic-switch" class="resource-switch" type="button" aria-pressed="false" aria-describedby="magnetic-status">Disable magnetic floor</button>
+              </section>
               <p id="instruction-feedback" class="instruction-feedback" role="status" aria-live="polite">Select the faulty line, choose its correct replacement, and apply the patch.</p>
             </section>
 

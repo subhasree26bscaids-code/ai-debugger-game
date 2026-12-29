@@ -23,6 +23,13 @@ Level 1 is a beginner corridor: inspect the five-command route, patch its
 single faulty turn, and run the corrected program to reach the exit around
 one barrier.
 
+Level 2 adds the M-01 magnetic floor and a new five-step route. The floor
+switch has five uses; each toggle consumes one. Program runs stay locked while
+the magnetic field is active. Once it is disabled, the player has two debug
+attempts; a run blocked by the active field does not consume an attempt.
+Switch uses and run attempts persist when changing levels or resetting the
+program.
+
 ## Timer and scoring
 
 The 12-minute timer starts with the first gameplay action (selecting an
