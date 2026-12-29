@@ -37,6 +37,12 @@ through the narrow gap to dock D-03. BOOST EAST moves three cells at twice the
 normal per-cell speed, checking each cell for collisions. Level 4 stays locked
 until the patched Level 3 route safely reaches its exit.
 
+Level 4 is the final diagnostic course: a five-command slalom through five
+barriers, magnetic floor M-04, and laser gate G-04. Each hazard has its own
+reversible switch. The program cannot run until both hazards are off and line 3
+is patched from MOVE NORTH to MOVE SOUTH. Switch states remain set while
+changing levels or resetting the instruction program.
+
 ## Timer and scoring
 
 The 12-minute timer starts with the first gameplay action (selecting an

@@ -988,6 +988,46 @@ h2 {
   background: #132d2a;
 }
 
+.dual-hazard-panel {
+  border-color: #5b465c;
+  background: linear-gradient(105deg, rgba(45, 30, 52, 0.74), rgba(21, 39, 43, 0.76));
+}
+
+.dual-hazard-status {
+  display: grid;
+  gap: 6px;
+}
+
+.laser-status {
+  color: #ffb3b7;
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.06em;
+}
+
+.laser-status.is-safe {
+  color: var(--teal);
+}
+
+.hazard-switches {
+  min-width: 232px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.laser-switch {
+  color: #ffbdc3;
+  border-color: #86515a;
+  background: #311d26;
+}
+
+.laser-switch[aria-pressed="true"] {
+  color: #a6f4dc;
+  border-color: #3eaa91;
+  background: #132d2a;
+}
+
 .resource-switch:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -1696,6 +1736,11 @@ a:focus-visible {
   .level-resource-panel {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .hazard-switches {
+    min-width: 0;
+    grid-template-columns: 1fr;
   }
 
   .resource-switch {

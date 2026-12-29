@@ -103,22 +103,34 @@ const route = [
   },
   {
     id: "04",
-    title: "Precision placement",
-    file: "placement.js",
-    difficulty: "PRECISION",
-    category: "ENDPOINT CONTROL",
-    description: "The gripper endpoint is rounded down, causing placement drift.",
-    starter: `function getPlacementPoint(position, offset) {
-  return Math.floor(position + offset);
-}`,
+    title: "Final diagnostics",
+    file: "final-diagnostic.js",
+    difficulty: "DUAL HAZARD",
+    category: "DUAL-HAZARD NAVIGATION",
+    description: "Disable the magnetic floor and laser gate, patch the route fault, then safely navigate the final service course.",
+    starter: `const serviceRoute = [
+  "MOVE NORTH",
+  "BOOST EAST",
+  "MOVE NORTH",
+  "BOOST EAST",
+  "MOVE NORTH"
+];`,
+    patchedStarter: `const serviceRoute = [
+  "MOVE NORTH",
+  "BOOST EAST",
+  "MOVE SOUTH",
+  "BOOST EAST",
+  "MOVE NORTH"
+];`,
     hints: [
-      "The endpoint needs the nearest whole unit, not always the lower one.",
-      "Use the standard nearest-integer rounding operation.",
-      "Replace Math.floor with Math.round for the placement coordinate."
+      "Two independent interlocks protect this route. Turn off both M-04 and G-04 before running.",
+      "Line 3 must reverse direction after the first boost to clear barrier B-04.",
+      "Replace line 3 MOVE NORTH with MOVE SOUTH; the magnetic floor and laser gate each have their own switch."
     ],
     tests: [
-      { label: "Placement uses nearest-unit rounding", pattern: /Math\.round\s*\(\s*position\s*\+\s*offset\s*\)/ },
-      { label: "Endpoint uses both position and offset", pattern: /position\s*\+\s*offset/ }
+      { label: "Final service route is defined", pattern: /const\s+serviceRoute\s*=\s*\[/ },
+      { label: "Line 3 returns south around the barrier", pattern: /"MOVE SOUTH"/ },
+      { label: "Both boost segments are preserved", pattern: /"BOOST EAST"[\s\S]*"BOOST EAST"/ }
     ]
   }
 ];
@@ -172,6 +184,33 @@ const LEVEL_THREE_BAY_LAYOUT = {
   exit: { x: 336, y: 240, width: 48, height: 48, id: "D-03" }
 };
 
+const LEVEL_FOUR_BAY_LAYOUT = {
+  route: [
+    { x: 120, y: 360 },
+    { x: 120, y: 312 },
+    { x: 168, y: 312 },
+    { x: 216, y: 312 },
+    { x: 264, y: 312 },
+    { x: 264, y: 360 },
+    { x: 312, y: 360 },
+    { x: 360, y: 360 },
+    { x: 408, y: 360 },
+    { x: 408, y: 312 }
+  ],
+  barriers: [
+    { x: 144, y: 264, width: 96, height: 24, id: "B-01" },
+    { x: 288, y: 240, width: 24, height: 48, id: "B-02" },
+    { x: 288, y: 384, width: 144, height: 24, id: "B-03" },
+    { x: 240, y: 240, width: 48, height: 48, id: "B-04" },
+    { x: 432, y: 240, width: 96, height: 24, id: "B-05" }
+  ],
+  hazards: [
+    { x: 216, y: 312, radius: 16, id: "M-04", type: "magnetic" },
+    { x: 352, y: 328, width: 16, height: 64, id: "G-04", type: "laser" }
+  ],
+  exit: { x: 384, y: 288, width: 48, height: 48, id: "D-04" }
+};
+
 const COMMAND_MOVE_DURATION = 260;
 const BOOST_MOVE_DURATION = COMMAND_MOVE_DURATION / 2;
 const ROBOT_COMMANDS = [
@@ -204,10 +243,10 @@ const INSTRUCTION_PROGRAMS = [
     scanHint: "The extra boost on line 2 overshoots the launch lane. Check the distance before the next boost."
   },
   {
-    commands: ["MOVE EAST", "MOVE NORTH", "MOVE SOUTH", "MOVE WEST", "MOVE EAST"],
-    incorrectIndex: 0,
-    correctReplacement: "BOOST EAST",
-    scanHint: "The precision route needs a longer opening advance before turning. Compare the marked instruction's travel distance with the gap ahead."
+    commands: ["MOVE NORTH", "BOOST EAST", "MOVE NORTH", "BOOST EAST", "MOVE NORTH"],
+    incorrectIndex: 2,
+    correctReplacement: "MOVE SOUTH",
+    scanHint: "Line 3 points back into barrier B-04. The safe route reverses south before the second boost."
   }
 ];
 
@@ -254,6 +293,7 @@ const state = {
     hazardSwitchUsesRemaining: program.hazardSwitchUses === undefined ? null : program.hazardSwitchUses,
     debugAttemptsRemaining: program.debugAttempts === undefined ? null : program.debugAttempts,
     magneticHazardDisabled: false,
+    laserGateDisabled: false,
     solved: false,
     pointsAwarded: false,
     completionAwarded: false,
@@ -279,48 +319,7 @@ const BAY_WIDTH = 960;
 const BAY_HEIGHT = 540;
 const ROBOT_CELL_SIZE = 48;
 const ROBOT_RADIUS = 21;
-const BAY_ROUTE = [
-  { x: 120, y: 264 },
-  { x: 168, y: 264 },
-  { x: 216, y: 264 },
-  { x: 216, y: 216 },
-  { x: 216, y: 168 },
-  { x: 216, y: 120 },
-  { x: 216, y: 72 },
-  { x: 264, y: 72 },
-  { x: 312, y: 72 },
-  { x: 360, y: 72 },
-  { x: 408, y: 72 },
-  { x: 456, y: 72 },
-  { x: 504, y: 72 },
-  { x: 552, y: 72 },
-  { x: 600, y: 72 },
-  { x: 648, y: 72 },
-  { x: 696, y: 72 },
-  { x: 744, y: 72 },
-  { x: 744, y: 120 },
-  { x: 744, y: 168 },
-  { x: 744, y: 216 },
-  { x: 744, y: 264 },
-  { x: 792, y: 264 },
-  { x: 840, y: 264 }
-];
-const BAY_BARRIERS = [
-  { x: 286, y: 116, width: 46, height: 230, id: "B-01" },
-  { x: 390, y: 196, width: 190, height: 44, id: "B-02" },
-  { x: 647, y: 157, width: 44, height: 144, id: "B-03" },
-  { x: 525, y: 386, width: 170, height: 42, id: "B-04" }
-];
-const BAY_HAZARDS = [
-  { x: 168, y: 168, radius: 14, id: "H-01" }
-];
-
-const DEFAULT_BAY_LAYOUT = {
-  route: BAY_ROUTE,
-  barriers: BAY_BARRIERS,
-  hazards: BAY_HAZARDS,
-  exit: { x: 792, y: 216, width: 96, height: 96, id: "D-01" }
-};
+const DEFAULT_BAY_LAYOUT = LEVEL_FOUR_BAY_LAYOUT;
 
 function getBayLayout() {
   if (state.activeIndex === 0) return LEVEL_ONE_BAY_LAYOUT;
@@ -383,7 +382,12 @@ const elements = {
   magneticStatus: document.querySelector("#magnetic-status"),
   switchUses: document.querySelector("#switch-uses-value"),
   attemptsRemaining: document.querySelector("#attempts-remaining-value"),
-  magneticSwitch: document.querySelector("#magnetic-switch")
+  magneticSwitch: document.querySelector("#magnetic-switch"),
+  levelFourResourcePanel: document.querySelector("#level-four-resource-panel"),
+  levelFourMagneticStatus: document.querySelector("#level-four-magnetic-status"),
+  laserGateStatus: document.querySelector("#laser-gate-status"),
+  levelFourMagneticSwitch: document.querySelector("#level-four-magnetic-switch"),
+  laserGateSwitch: document.querySelector("#laser-gate-switch")
 };
 
 function drawBayLabel(text, x, y, color, size) {
@@ -436,18 +440,19 @@ function drawBay(time = performance.now()) {
   const context = bayContext;
   const layout = getBayLayout();
   const start = layout.route[0];
-  const focusedLevel = state.activeIndex < 3;
+  const focusedLevel = state.activeIndex < 4;
   const focus = state.activeIndex === 0
     ? { x: 216, y: 264 }
-    : state.activeIndex === 1 ? { x: 216, y: 312 } : { x: 276, y: 300 };
+    : state.activeIndex === 1 ? { x: 216, y: 312 }
+      : state.activeIndex === 2 ? { x: 276, y: 300 } : { x: 300, y: 324 };
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const idlePulse = reducedMotion ? 0.5 : (Math.sin(time / 420) + 1) / 2;
+  const zoom = state.activeIndex === 2 ? 1.6 : state.activeIndex === 3 ? 1.35 : 2;
   context.clearRect(0, 0, BAY_WIDTH, BAY_HEIGHT);
   context.fillStyle = "#0b151c";
   context.fillRect(0, 0, BAY_WIDTH, BAY_HEIGHT);
   context.save();
   if (focusedLevel) {
-    const zoom = state.activeIndex === 2 ? 1.6 : 2;
     context.translate(BAY_WIDTH / 2 - focus.x * zoom, BAY_HEIGHT / 2 - focus.y * zoom);
     context.scale(zoom, zoom);
   }
@@ -537,8 +542,9 @@ function drawBay(time = performance.now()) {
   });
 
   layout.hazards.forEach(hazard => {
+    const program = state.levelPrograms[state.activeIndex];
     if (hazard.type === "magnetic") {
-      const disabled = state.levelPrograms[1].magneticHazardDisabled;
+      const disabled = program.magneticHazardDisabled;
       context.save();
       context.strokeStyle = disabled ? "rgba(91, 233, 211, 0.3)" : "rgba(195, 128, 255, 0.58)";
       context.lineWidth = 1.5;
@@ -568,6 +574,36 @@ function drawBay(time = performance.now()) {
       context.restore();
       drawBayLabel(disabled ? "MAGNETIC FLOOR OFF" : "MAGNETIC FLOOR", hazard.x - 58, hazard.y - 26, disabled ? "#8af2df" : "#e1bdff", 12);
       drawBayLabel(hazard.id, hazard.x + 21, hazard.y + 32, "#d4a7ff", 11);
+      return;
+    }
+
+    if (hazard.type === "laser") {
+      const disabled = program.laserGateDisabled;
+      const centerX = hazard.x + hazard.width / 2;
+      context.save();
+      context.strokeStyle = disabled ? "rgba(91, 233, 211, 0.32)" : "#ff5367";
+      context.fillStyle = disabled ? "rgba(91, 233, 211, 0.24)" : "rgba(255, 83, 103, 0.2)";
+      context.lineWidth = disabled ? 1 : 2;
+      context.shadowColor = disabled ? "#52e2c5" : "#ff5367";
+      context.shadowBlur = disabled ? 5 : 18;
+      if (disabled) {
+        context.setLineDash([3, 5]);
+        context.beginPath();
+        context.moveTo(centerX, hazard.y);
+        context.lineTo(centerX, hazard.y + hazard.height);
+        context.stroke();
+        context.setLineDash([]);
+      } else {
+        context.fillRect(centerX - 2, hazard.y, 4, hazard.height);
+        context.strokeRect(centerX - 2, hazard.y, 4, hazard.height);
+      }
+      context.shadowBlur = 0;
+      context.fillStyle = disabled ? "#54e3c7" : "#ff9aa3";
+      context.fillRect(hazard.x - 4, hazard.y - 4, hazard.width + 8, 8);
+      context.fillRect(hazard.x - 4, hazard.y + hazard.height - 4, hazard.width + 8, 8);
+      context.restore();
+      drawBayLabel(disabled ? "LASER GATE OFF" : "LASER GATE ACTIVE", hazard.x - 30, hazard.y - 14, disabled ? "#8af2df" : "#ffb3b7", 11);
+      drawBayLabel(hazard.id, hazard.x + 20, hazard.y + hazard.height + 17, "#ffb3b7", 11);
       return;
     }
 
@@ -697,7 +733,7 @@ function drawBay(time = performance.now()) {
   drawBayLabel("DEBUG BOT", botLabelX, botLabelY, "#a4f8f0", 20);
 
   if (focusedLevel) {
-    const levelLabels = ["L1 / BEGINNER CORRIDOR", "L2 / MAGNETIC CORRIDOR", "L3 / BARRIER SLALOM"];
+    const levelLabels = ["L1 / BEGINNER CORRIDOR", "L2 / MAGNETIC CORRIDOR", "L3 / BARRIER SLALOM", "L4 / FINAL DIAGNOSTIC"];
     const labelY = state.activeIndex === 1 ? 212 : 164;
     drawBayLabel(levelLabels[state.activeIndex], 120, labelY, "#77939b", 14);
   } else {
@@ -736,8 +772,10 @@ function resizeBayCanvas() {
 }
 
 function stopBayAnimation() {
+  const wasMoving = state.robotMoving;
   state.robotMoving = false;
   state.robotRunStartedAt = null;
+  if (wasMoving && state.activeIndex === 3) updateLevelResources();
 }
 
 function animateBayRun() {
@@ -751,6 +789,7 @@ function animateBayRun() {
   state.robotProgress = 0;
   state.robotMoving = true;
   state.robotRunStartedAt = performance.now();
+  if (state.activeIndex === 3) updateLevelResources();
 }
 
 function renderBayFrame(time) {
@@ -763,20 +802,29 @@ function renderBayFrame(time) {
   requestAnimationFrame(renderBayFrame);
 }
 
+function isRobotOverlappingRectangle(position, rectangle) {
+  const nearestX = Math.max(rectangle.x, Math.min(position.x, rectangle.x + rectangle.width));
+  const nearestY = Math.max(rectangle.y, Math.min(position.y, rectangle.y + rectangle.height));
+  const dx = position.x - nearestX;
+  const dy = position.y - nearestY;
+  return dx * dx + dy * dy < ROBOT_RADIUS * ROBOT_RADIUS;
+}
+
 function findBarrierAtCell(position) {
-  return getBayLayout().barriers.find(barrier => {
-    const nearestX = Math.max(barrier.x, Math.min(position.x, barrier.x + barrier.width));
-    const nearestY = Math.max(barrier.y, Math.min(position.y, barrier.y + barrier.height));
-    const dx = position.x - nearestX;
-    const dy = position.y - nearestY;
-    return dx * dx + dy * dy < ROBOT_RADIUS * ROBOT_RADIUS;
-  });
+  return getBayLayout().barriers.find(barrier => isRobotOverlappingRectangle(position, barrier));
+}
+
+function isHazardDisabled(hazard, program) {
+  if (hazard.type === "magnetic") return program.magneticHazardDisabled;
+  if (hazard.type === "laser") return program.laserGateDisabled;
+  return false;
 }
 
 function findHazardAtCell(position) {
   const program = state.levelPrograms[state.activeIndex];
   return getBayLayout().hazards.find(hazard => {
-    if (hazard.type === "magnetic" && program.magneticHazardDisabled) return false;
+    if (isHazardDisabled(hazard, program)) return false;
+    if (hazard.type === "laser") return isRobotOverlappingRectangle(position, hazard);
     const dx = position.x - hazard.x;
     const dy = position.y - hazard.y;
     const collisionRadius = ROBOT_RADIUS + hazard.radius;
@@ -863,7 +911,7 @@ function startNextInstruction(time) {
   if (state.executionQueue.length === 0) {
     const program = state.levelPrograms[state.activeIndex];
     if (program.solved) {
-      if (state.activeIndex < 3 && !isRobotAtExit()) {
+      if (!isRobotAtExit()) {
         program.executionHalted = true;
         setInstructionFeedback("Sequence finished outside the exit dock. Reset and inspect the route before retrying.", "error");
         setViewportState("EXIT DOCK NOT REACHED / RESET REQUIRED", "alert");
@@ -1033,8 +1081,18 @@ function patchSelectedInstructions() {
   updateScoreboard();
   renderLevelTabs();
   updateTimedControls();
-  setInstructionFeedback(`Correct replacement accepted. +${PATCH_REWARD_POINTS} points. Run the program to execute the patched sequence.`, "success");
-  setViewportState("PATCH ACCEPTED / PROGRAM READY", "complete");
+  setInstructionFeedback(
+    state.activeIndex === 3
+      ? getLevelFourReadinessMessage(program)
+      : `Correct replacement accepted. +${PATCH_REWARD_POINTS} points. Run the program to execute the patched sequence.`,
+    state.activeIndex === 3 && !isLevelFourReady(program) ? "" : "success"
+  );
+  setViewportState(
+    state.activeIndex === 3
+      ? isLevelFourReady(program) ? "PATCH ACCEPTED / HAZARDS OFF / READY" : "PATCH ACCEPTED / HAZARDS ACTIVE"
+      : "PATCH ACCEPTED / PROGRAM READY",
+    state.activeIndex === 3 && !isLevelFourReady(program) ? "alert" : "complete"
+  );
   appendLog(`L${state.activeIndex + 1} line ${selectedIndex + 1} patched correctly · +${PATCH_REWARD_POINTS} points`, "success");
 }
 
@@ -1049,6 +1107,18 @@ function executePatchedInstructions() {
   const queue = state.instructions.map((line, index) => line.executed ? -1 : index).filter(index => index >= 0);
   if (queue.length === 0) {
     setInstructionFeedback("This sequence has already executed. Reset to run it again.", "success");
+    return;
+  }
+  if (state.activeIndex === 3 && !areLevelFourHazardsOff(program)) {
+    setInstructionFeedback("Run blocked: switch off both magnetic floor M-04 and laser gate G-04 first.", "error");
+    setViewportState("DUAL HAZARD INTERLOCK / RUN LOCKED", "alert");
+    appendLog("Program run blocked · magnetic floor M-04 and laser gate G-04 must both be off", "warn");
+    return;
+  }
+  if (state.activeIndex === 3 && !program.solved) {
+    setInstructionFeedback("Run blocked: patch faulty instruction line 3 to MOVE SOUTH first.", "error");
+    setViewportState("FAULTY INSTRUCTION / RUN LOCKED", "alert");
+    appendLog("Program run blocked · Level 4 faulty instruction remains unpatched", "warn");
     return;
   }
   if (state.activeIndex === 1 && !program.magneticHazardDisabled) {
@@ -1168,6 +1238,24 @@ function setInstructionFeedback(message, kind) {
   elements.instructionFeedback.className = `instruction-feedback${kind ? ` is-${kind}` : ""}`;
 }
 
+function areLevelFourHazardsOff(program) {
+  return program.magneticHazardDisabled && program.laserGateDisabled;
+}
+
+function isLevelFourReady(program) {
+  return program.solved && areLevelFourHazardsOff(program);
+}
+
+function getLevelFourReadinessMessage(program) {
+  const requirements = [];
+  if (!program.magneticHazardDisabled) requirements.push("switch off magnetic floor M-04");
+  if (!program.laserGateDisabled) requirements.push("switch off laser gate G-04");
+  if (!program.solved) requirements.push("patch line 3 to MOVE SOUTH");
+  return requirements.length
+    ? `Before running: ${requirements.join(", ")}.`
+    : "Both hazards are off and the route fault is patched. Run the complete program.";
+}
+
 function updateInstructionControls() {
   const selected = state.instructions.filter(line => line.selected).length;
   const executed = state.instructions.filter(line => line.executed).length;
@@ -1175,6 +1263,8 @@ function updateInstructionControls() {
   const busy = state.activeInstructionIndex !== null || state.scanRunning || state.timerExpired || state.gameCompleted;
   const levelTwo = state.activeIndex === 1;
   const levelTwoProgram = state.levelPrograms[1];
+  const levelFour = state.activeIndex === 3;
+  const levelFourReady = isLevelFourReady(state.levelPrograms[3]);
   elements.instructionCount.textContent = `${selected} / 5 SELECTED · ${executed} EXECUTED`;
   elements.instructionReplacement.disabled = selected !== 1 || program.solved || busy;
   elements.patchInstructionsButton.disabled = selected !== 1 || !elements.instructionReplacement.value || program.solved || busy;
@@ -1182,33 +1272,58 @@ function updateInstructionControls() {
     || executed === state.instructions.length
     || busy
     || (levelTwo && !levelTwoProgram.magneticHazardDisabled)
-    || (levelTwo && levelTwoProgram.debugAttemptsRemaining <= 0);
+    || (levelTwo && levelTwoProgram.debugAttemptsRemaining <= 0)
+    || (levelFour && !levelFourReady);
 }
 
 function updateLevelResources() {
   const program = state.levelPrograms[1];
   const active = state.activeIndex === 1;
   elements.levelResourcePanel.hidden = !active;
-  if (!active) return;
+  if (active) {
+    const switchBusy = state.activeInstructionIndex !== null
+      || state.scanRunning
+      || state.timerExpired
+      || state.gameCompleted
+      || program.completionAwarded;
+    elements.switchUses.textContent = String(program.hazardSwitchUsesRemaining);
+    elements.attemptsRemaining.textContent = String(program.debugAttemptsRemaining);
+    elements.magneticStatus.textContent = program.magneticHazardDisabled
+      ? program.debugAttemptsRemaining > 0
+        ? "MAGNETIC FLOOR DISABLED · SAFE TO RUN"
+        : "MAGNETIC FLOOR DISABLED · NO RUNS LEFT"
+      : "MAGNETIC FLOOR ACTIVE · RUNS LOCKED";
+    elements.magneticStatus.classList.toggle("is-safe", program.magneticHazardDisabled);
+    elements.magneticSwitch.setAttribute("aria-pressed", String(program.magneticHazardDisabled));
+    elements.magneticSwitch.disabled = program.hazardSwitchUsesRemaining <= 0 || switchBusy;
+    elements.magneticSwitch.textContent = program.hazardSwitchUsesRemaining <= 0
+      ? "Switch charges depleted"
+      : program.magneticHazardDisabled ? "Enable magnetic floor" : "Disable magnetic floor";
+  }
 
-  const switchBusy = state.activeInstructionIndex !== null
+  const levelFourProgram = state.levelPrograms[3];
+  const levelFourActive = state.activeIndex === 3;
+  elements.levelFourResourcePanel.hidden = !levelFourActive;
+  if (!levelFourActive) return;
+
+  const levelFourSwitchBusy = state.activeInstructionIndex !== null
+    || state.robotMoving
     || state.scanRunning
     || state.timerExpired
     || state.gameCompleted
-    || program.completionAwarded;
-  elements.switchUses.textContent = String(program.hazardSwitchUsesRemaining);
-  elements.attemptsRemaining.textContent = String(program.debugAttemptsRemaining);
-  elements.magneticStatus.textContent = program.magneticHazardDisabled
-    ? program.debugAttemptsRemaining > 0
-      ? "MAGNETIC FLOOR DISABLED · SAFE TO RUN"
-      : "MAGNETIC FLOOR DISABLED · NO RUNS LEFT"
-    : "MAGNETIC FLOOR ACTIVE · RUNS LOCKED";
-  elements.magneticStatus.classList.toggle("is-safe", program.magneticHazardDisabled);
-  elements.magneticSwitch.setAttribute("aria-pressed", String(program.magneticHazardDisabled));
-  elements.magneticSwitch.disabled = program.hazardSwitchUsesRemaining <= 0 || switchBusy;
-  elements.magneticSwitch.textContent = program.hazardSwitchUsesRemaining <= 0
-    ? "Switch charges depleted"
-    : program.magneticHazardDisabled ? "Enable magnetic floor" : "Disable magnetic floor";
+    || levelFourProgram.completionAwarded;
+  elements.levelFourMagneticStatus.textContent = `M-04 MAGNETIC FLOOR · ${levelFourProgram.magneticHazardDisabled ? "OFF" : "ACTIVE"}`;
+  elements.levelFourMagneticStatus.classList.toggle("is-safe", levelFourProgram.magneticHazardDisabled);
+  elements.laserGateStatus.textContent = `G-04 LASER GATE · ${levelFourProgram.laserGateDisabled ? "OFF" : "ACTIVE"}`;
+  elements.laserGateStatus.classList.toggle("is-safe", levelFourProgram.laserGateDisabled);
+  elements.levelFourMagneticSwitch.setAttribute("aria-pressed", String(levelFourProgram.magneticHazardDisabled));
+  elements.levelFourMagneticSwitch.disabled = levelFourSwitchBusy;
+  elements.levelFourMagneticSwitch.textContent = levelFourProgram.magneticHazardDisabled
+    ? "Enable M-04 floor" : "Disable M-04 floor";
+  elements.laserGateSwitch.setAttribute("aria-pressed", String(levelFourProgram.laserGateDisabled));
+  elements.laserGateSwitch.disabled = levelFourSwitchBusy;
+  elements.laserGateSwitch.textContent = levelFourProgram.laserGateDisabled
+    ? "Enable G-04 laser" : "Disable G-04 laser";
 }
 
 function toggleMagneticHazard() {
@@ -1240,6 +1355,39 @@ function toggleMagneticHazard() {
     `Magnetic floor M-01 ${disabled ? "disabled" : "enabled"} · ${program.hazardSwitchUsesRemaining} switch uses remain`,
     disabled ? "success" : "warn"
   );
+}
+
+function toggleLevelFourHazard(type) {
+  if (state.activeIndex !== 3 || state.timerExpired || state.gameCompleted) return;
+  const program = state.levelPrograms[3];
+  if (state.activeInstructionIndex !== null || state.robotMoving || state.scanRunning || program.completionAwarded) return;
+
+  const magnetic = type === "magnetic";
+  if (magnetic) program.magneticHazardDisabled = !program.magneticHazardDisabled;
+  else program.laserGateDisabled = !program.laserGateDisabled;
+  startGameTimer();
+  drawBay();
+  renderInstructions();
+  const hazardName = magnetic ? "Magnetic floor M-04" : "Laser gate G-04";
+  const disabled = magnetic ? program.magneticHazardDisabled : program.laserGateDisabled;
+  const ready = isLevelFourReady(program);
+  const hazardsOff = areLevelFourHazardsOff(program);
+  setInstructionFeedback(getLevelFourReadinessMessage(program), ready ? "success" : "");
+  setViewportState(
+    ready ? "ALL INTERLOCKS CLEAR / SAFE TO RUN"
+      : hazardsOff ? "HAZARDS OFF / ROUTE PATCH REQUIRED" : "DUAL HAZARD INTERLOCK / RUN LOCKED",
+    ready || hazardsOff ? "complete" : "alert"
+  );
+  updateTimedControls();
+  appendLog(`${hazardName} ${disabled ? "disabled" : "enabled"}`, disabled ? "success" : "warn");
+}
+
+function toggleLevelFourMagneticHazard() {
+  toggleLevelFourHazard("magnetic");
+}
+
+function toggleLaserGate() {
+  toggleLevelFourHazard("laser");
 }
 
 function renderInstructions() {
@@ -1403,17 +1551,24 @@ function renderCase() {
   elements.fileName.textContent = item.file;
   elements.editor.value = program.solved ? item.patchedStarter || item.starter : item.starter;
   const layout = getBayLayout();
+  const hasMagneticHazard = layout.hazards.some(hazard => hazard.type === "magnetic");
+  const hasLaserHazard = layout.hazards.some(hazard => hazard.type === "laser");
   elements.legendBarrier.hidden = layout.barriers.length === 0;
   elements.legendHazard.hidden = layout.hazards.length === 0;
-  elements.legendHazardLabel.textContent = layout.hazards.some(hazard => hazard.type === "magnetic") ? "Magnetic floor" : "Hazard";
+  elements.legendHazardLabel.textContent = hasMagneticHazard && hasLaserHazard
+    ? "Magnetic + laser hazards"
+    : hasMagneticHazard ? "Magnetic floor" : hasLaserHazard ? "Laser gate" : "Hazard";
   elements.legendObjectCount.textContent = `${elements.legendItems.querySelectorAll(".legend-item:not([hidden])").length} OBJECTS`;
   const objects = [
     ...layout.barriers.map(barrier => `barrier ${barrier.id}`),
-    ...layout.hazards.map(hazard => hazard.type === "magnetic" ? `magnetic floor ${hazard.id}` : `hazard ${hazard.id}`),
+    ...layout.hazards.map(hazard => hazard.type === "magnetic" ? `magnetic floor ${hazard.id}`
+      : hazard.type === "laser" ? `laser gate ${hazard.id}` : `hazard ${hazard.id}`),
     "exit dock"
   ];
   bayCanvas.setAttribute("aria-label", `Top-down robot test bay with a cyan DEBUG BOT, grid-cell route, ${objects.join(", ")}.`);
-  elements.coachMessage.textContent = "Inspect the program and workcell, then patch the marked fault.";
+  elements.coachMessage.textContent = state.activeIndex === 3
+    ? "Disable both hazard interlocks and patch line 3 before running the final route."
+    : "Inspect the program and workcell, then patch the marked fault.";
   elements.hintButton.innerHTML = '<span class="spark-icon" aria-hidden="true">+</span>Request patch hint';
   elements.hintButton.disabled = program.solved;
   elements.runButton.textContent = "";
@@ -1426,19 +1581,26 @@ function renderCase() {
     program.executionHalted ? "Execution stopped. Reset the program or patch the fault before retrying."
       : sequenceComplete && !program.solved ? "Sequence finished, but the marked fault remains. Select it and apply the required patch."
         : sequenceComplete ? "All program instructions executed."
-          : program.solved ? "Correct replacement accepted. Run the program to execute the patched sequence."
+          : state.activeIndex === 3 ? getLevelFourReadinessMessage(program)
+            : program.solved ? "Correct replacement accepted. Run the program to execute the patched sequence."
             : program.scanUsed ? getScanFeedback(program)
             : "Select the faulty line, choose its correct replacement, and apply the patch.",
     program.executionHalted || (sequenceComplete && !program.solved) ? "error"
-      : program.solved || sequenceComplete ? "success"
+      : state.activeIndex === 3 && !isLevelFourReady(program) ? "error"
+        : program.solved || sequenceComplete ? "success"
         : program.scanUsed ? "scan" : ""
   );
   setViewportState(
-    state.activeIndex === 1 && !program.magneticHazardDisabled ? "MAGNETIC FLOOR ACTIVE / RUNS LOCKED"
+    state.activeIndex === 3 && program.executionHalted ? "EXECUTION HALTED / RESET REQUIRED"
+      : state.activeIndex === 3 && !areLevelFourHazardsOff(program) ? "DUAL HAZARD INTERLOCK / RUN LOCKED"
+        : state.activeIndex === 3 && !program.solved ? "HAZARDS OFF / PATCH REQUIRED"
+          : state.activeIndex === 3 && isLevelFourReady(program) ? "LEVEL 4 SAFE TO RUN"
+      : state.activeIndex === 1 && !program.magneticHazardDisabled ? "MAGNETIC FLOOR ACTIVE / RUNS LOCKED"
       : program.executionHalted ? "EXECUTION HALTED / RESET REQUIRED"
       : sequenceComplete && !program.solved ? "SEQUENCE COMPLETE / PATCH REQUIRED"
         : program.solved ? "LEVEL PATCH VALIDATED" : "FAULTY INSTRUCTION / PATCH REQUIRED",
-    (state.activeIndex === 1 && !program.magneticHazardDisabled)
+    (state.activeIndex === 3 && !isLevelFourReady(program))
+      || (state.activeIndex === 1 && !program.magneticHazardDisabled)
       || program.executionHalted
       || (sequenceComplete && !program.solved)
       ? "alert" : program.solved || sequenceComplete ? "complete" : "alert"
@@ -1505,6 +1667,7 @@ function awardPoints(points) {
 function updateTimedControls() {
   const stopped = state.timerExpired || state.gameCompleted;
   const program = state.levelPrograms[state.activeIndex];
+  elements.runButton.disabled = stopped || (state.activeIndex === 3 && !isLevelFourReady(program));
   elements.hintButton.disabled = stopped || program.solved;
   elements.resetButton.disabled = stopped;
   updateInstructionControls();
@@ -1554,6 +1717,18 @@ function runDiagnostics() {
   }
   if (state.activeInstructionIndex !== null) {
     setFeedback("Wait for the instruction sequence to finish before running diagnostics.", "error");
+    return;
+  }
+  const program = state.levelPrograms[state.activeIndex];
+  if (state.activeIndex === 3 && !isLevelFourReady(program)) {
+    const message = getLevelFourReadinessMessage(program);
+    setFeedback(message, "error");
+    setInstructionFeedback(message, "error");
+    setViewportState(
+      areLevelFourHazardsOff(program) ? "HAZARDS OFF / PATCH REQUIRED" : "DUAL HAZARD INTERLOCK / RUN LOCKED",
+      "alert"
+    );
+    appendLog("Diagnostics blocked · Level 4 hazards and route patch are not ready", "warn");
     return;
   }
   const item = activeCase();
@@ -1661,6 +1836,8 @@ elements.resetButton.addEventListener("click", resetCase);
 elements.patchInstructionsButton.addEventListener("click", patchSelectedInstructions);
 elements.executeInstructionsButton.addEventListener("click", executePatchedInstructions);
 elements.magneticSwitch.addEventListener("click", toggleMagneticHazard);
+elements.levelFourMagneticSwitch.addEventListener("click", toggleLevelFourMagneticHazard);
+elements.laserGateSwitch.addEventListener("click", toggleLaserGate);
 
 elements.instructionList.addEventListener("click", event => {
   const button = event.target.closest("[data-command-index]");

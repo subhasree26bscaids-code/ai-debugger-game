@@ -135,6 +135,19 @@
                 </div>
                 <button id="magnetic-switch" class="resource-switch" type="button" aria-pressed="false" aria-describedby="magnetic-status">Disable magnetic floor</button>
               </section>
+              <section id="level-four-resource-panel" class="level-resource-panel dual-hazard-panel" aria-label="Level 4 hazard interlocks" hidden>
+                <div class="level-resource-info">
+                  <div class="dual-hazard-status">
+                    <span id="level-four-magnetic-status" class="magnetic-status" role="status" aria-live="polite">M-04 MAGNETIC FLOOR · ACTIVE</span>
+                    <span id="laser-gate-status" class="laser-status" role="status" aria-live="polite">G-04 LASER GATE · ACTIVE</span>
+                  </div>
+                  <span class="resource-note">Both hazards must be OFF and line 3 patched before running.</span>
+                </div>
+                <div class="hazard-switches">
+                  <button id="level-four-magnetic-switch" class="resource-switch" type="button" aria-pressed="false" aria-describedby="level-four-magnetic-status">Disable M-04 floor</button>
+                  <button id="laser-gate-switch" class="resource-switch laser-switch" type="button" aria-pressed="false" aria-describedby="laser-gate-status">Disable G-04 laser</button>
+                </div>
+              </section>
               <p id="instruction-feedback" class="instruction-feedback" role="status" aria-live="polite">Select the faulty line, choose its correct replacement, and apply the patch.</p>
             </section>
 
