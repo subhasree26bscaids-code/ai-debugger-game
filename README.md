@@ -6,7 +6,11 @@ program tabs, editable robot routines, patch controls, interlock checks, and a
 live system log. The test bay is drawn on a responsive high-DPI canvas with a
 grid, glowing DEBUG BOT start marker, barriers, cell-by-cell route, and exit
 dock. The bot idles with a cyan pulse and traverses the route after diagnostics
-pass. Each L1-L4 instruction program has five commands and one faulty line.
+pass. The instruction runner animates commands in order; press R or use Run
+program to preview a sequence before or after patching. Barrier, hazard, and
+out-of-bounds collisions stop the bot and record the failure reason in the
+system log. Reset program returns the bot to the start so the sequence can be
+retried. Each L1-L4 instruction program has five commands and one faulty line.
 Choose the exact replacement from the command list; unrelated and incorrect
 patches are rejected. A correct patch awards points once per level, then the
 program can be executed with east, north, south, boost-east, and west commands.

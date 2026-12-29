@@ -138,6 +138,7 @@ const state = {
     correctReplacement: program.correctReplacement,
     solved: false,
     pointsAwarded: false,
+    executionHalted: false,
     lines: program.commands.map((command, index) => ({
       command,
       incorrect: index === program.incorrectIndex,
@@ -189,6 +190,9 @@ const BAY_BARRIERS = [
   { x: 390, y: 196, width: 190, height: 44, id: "B-02" },
   { x: 647, y: 157, width: 44, height: 144, id: "B-03" },
   { x: 525, y: 386, width: 170, height: 42, id: "B-04" }
+];
+const BAY_HAZARDS = [
+  { x: 168, y: 168, radius: 14, id: "H-01" }
 ];
 const bayCanvas = document.querySelector("#bay-canvas");
 const bayContext = bayCanvas.getContext("2d");
@@ -365,6 +369,34 @@ function drawBay(time = performance.now()) {
     drawBayLabel(barrier.id, barrier.x + 5, barrier.y + barrier.height / 2 + 4, "#ffb3b7");
   });
 
+  BAY_HAZARDS.forEach(hazard => {
+    context.save();
+    context.strokeStyle = "rgba(255, 120, 129, 0.42)";
+    context.lineWidth = 1.5;
+    context.setLineDash([4, 4]);
+    context.beginPath();
+    context.arc(hazard.x, hazard.y, hazard.radius + ROBOT_RADIUS, 0, Math.PI * 2);
+    context.stroke();
+    context.setLineDash([]);
+    context.fillStyle = "rgba(255, 83, 103, 0.24)";
+    context.strokeStyle = "#ff7881";
+    context.lineWidth = 2;
+    context.shadowColor = "#ff5367";
+    context.shadowBlur = 13;
+    context.beginPath();
+    context.arc(hazard.x, hazard.y, hazard.radius, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.shadowBlur = 0;
+    context.fillStyle = "#ffe1e2";
+    context.font = "700 17px Consolas, 'Courier New', monospace";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText("!", hazard.x, hazard.y);
+    context.restore();
+    drawBayLabel(hazard.id, hazard.x + 20, hazard.y - 17, "#ffb3b7", 12);
+  });
+
   context.save();
   context.shadowColor = "#52e2c5";
   context.shadowBlur = 21;
@@ -524,6 +556,15 @@ function findBarrierAtCell(position) {
   });
 }
 
+function findHazardAtCell(position) {
+  return BAY_HAZARDS.find(hazard => {
+    const dx = position.x - hazard.x;
+    const dy = position.y - hazard.y;
+    const collisionRadius = ROBOT_RADIUS + hazard.radius;
+    return dx * dx + dy * dy < collisionRadius * collisionRadius;
+  });
+}
+
 function isRobotCellInBounds(position) {
   return position.x >= 32 + ROBOT_RADIUS
     && position.x <= BAY_WIDTH - 32 - ROBOT_RADIUS
@@ -546,6 +587,12 @@ function cancelInstructionSequence() {
   state.currentMove = null;
 }
 
+function interruptActiveInstructionRun() {
+  if (state.activeInstructionIndex === null) return;
+  state.levelPrograms[state.activeIndex].executionHalted = true;
+  appendLog(`L${state.activeIndex + 1} execution interrupted by level change · reset before retry`, "warn");
+}
+
 function startNextCommandCell(time) {
   const index = state.activeInstructionIndex;
   const command = ROBOT_COMMANDS.find(item => item.name === state.instructions[index].command);
@@ -554,19 +601,23 @@ function startNextCommandCell(time) {
     y: state.robotPosition.y + command.dy * ROBOT_CELL_SIZE
   };
   const barrier = findBarrierAtCell(destination);
-  if (!isRobotCellInBounds(destination) || barrier) {
+  const hazard = findHazardAtCell(destination);
+  const outsideBay = !isRobotCellInBounds(destination);
+  if (outsideBay || barrier || hazard) {
     const line = state.instructions[index];
+    const program = state.levelPrograms[state.activeIndex];
     line.running = false;
     line.blocked = true;
     state.activeInstructionIndex = null;
     state.executionQueue = [];
     state.remainingCommandSteps = 0;
     state.currentMove = null;
+    program.executionHalted = true;
     renderInstructions();
-    const reason = barrier ? `blocked by ${barrier.id}` : "blocked by the bay boundary";
-    setInstructionFeedback(`${command.name} ${reason}. Reset or choose a safe route.`, "error");
-    setViewportState("COMMAND BLOCKED / SAFETY HOLD", "alert");
-    appendLog(`${command.name} halted · ${reason}`, "error");
+    const reason = hazard ? `hazard ${hazard.id}` : barrier ? `barrier ${barrier.id}` : "invalid route beyond the bay boundary";
+    setInstructionFeedback(`${command.name} halted: ${reason}. Reset or patch the fault before retrying.`, "error");
+    setViewportState(hazard ? "HAZARD DETECTED / SAFETY HOLD" : barrier ? "BARRIER DETECTED / SAFETY HOLD" : "INVALID ROUTE / SAFETY HOLD", "alert");
+    appendLog(`${command.name} halted · ${hazard ? "hazard" : barrier ? "barrier" : "invalid route"} ${hazard ? hazard.id : barrier ? barrier.id : "bay boundary"}`, "error");
     return;
   }
 
@@ -583,9 +634,16 @@ function startNextCommandCell(time) {
 
 function startNextInstruction(time) {
   if (state.executionQueue.length === 0) {
-    setInstructionFeedback("All program instructions executed.", "success");
-    setViewportState("INSTRUCTION SEQUENCE COMPLETE", "complete");
-    appendLog("Instruction sequence complete · Bay 01 clear", "success");
+    const program = state.levelPrograms[state.activeIndex];
+    if (program.solved) {
+      setInstructionFeedback("All program instructions executed.", "success");
+      setViewportState("INSTRUCTION SEQUENCE COMPLETE", "complete");
+      appendLog("Instruction sequence complete · Bay 01 clear", "success");
+    } else {
+      setInstructionFeedback("Sequence finished, but the marked fault remains. Select it and apply the required patch.", "error");
+      setViewportState("SEQUENCE COMPLETE / PATCH REQUIRED", "alert");
+      appendLog("Sequence complete · marked fault remains unpatched", "warn");
+    }
     return;
   }
 
@@ -664,7 +722,15 @@ function patchSelectedInstructions() {
   line.executed = false;
   line.blocked = false;
   line.wrongAttempt = false;
+  state.instructions.forEach(instruction => {
+    instruction.executed = false;
+    instruction.running = false;
+    instruction.blocked = false;
+    instruction.wrongAttempt = false;
+    instruction.selected = false;
+  });
   program.solved = true;
+  program.executionHalted = false;
   stopBayAnimation();
   state.robotMode = "grid";
   state.robotPosition = { ...BAY_ROUTE[0], angle: 0 };
@@ -686,8 +752,8 @@ function patchSelectedInstructions() {
 function executePatchedInstructions() {
   if (state.activeInstructionIndex !== null) return;
   const program = state.levelPrograms[state.activeIndex];
-  if (!program.solved) {
-    setInstructionFeedback("Apply the correct replacement before running this program.", "error");
+  if (program.executionHalted) {
+    setInstructionFeedback("Execution stopped. Reset the program or patch the fault before retrying.", "error");
     return;
   }
   const queue = state.instructions.map((line, index) => line.executed ? -1 : index).filter(index => index >= 0);
@@ -700,6 +766,11 @@ function executePatchedInstructions() {
   state.robotMode = "grid";
   state.robotPosition = { ...BAY_ROUTE[0], angle: 0 };
   state.robotProgress = 0;
+  state.instructions.forEach(line => {
+    line.selected = false;
+    line.wrongAttempt = false;
+  });
+  elements.instructionReplacement.value = "";
   state.executionQueue = queue;
   setInstructionFeedback(`Running ${queue.length} instruction line${queue.length === 1 ? "" : "s"} in order.`, "");
   setViewportState("INSTRUCTION SEQUENCE RUNNING", "");
@@ -730,7 +801,7 @@ function updateInstructionControls() {
   elements.instructionCount.textContent = `${selected} / 5 SELECTED · ${executed} EXECUTED`;
   elements.instructionReplacement.disabled = selected !== 1 || program.solved || busy;
   elements.patchInstructionsButton.disabled = selected !== 1 || !elements.instructionReplacement.value || program.solved || busy;
-  elements.executeInstructionsButton.disabled = !program.solved || executed === state.instructions.length || busy;
+  elements.executeInstructionsButton.disabled = program.executionHalted || executed === state.instructions.length || busy;
 }
 
 function renderInstructions() {
@@ -739,10 +810,10 @@ function renderInstructions() {
     const status = line.running ? "EXECUTING"
       : line.wrongAttempt ? "ERROR"
       : line.blocked ? "BLOCKED"
-        : line.executed ? "EXECUTED"
-          : line.patched ? "PATCHED"
-            : line.selected ? "SELECTED"
-              : line.incorrect ? "FAULT" : "VALID";
+        : line.selected ? "SELECTED"
+          : line.incorrect ? line.executed ? "FAULT/RAN" : "FAULT"
+            : line.executed ? "EXECUTED"
+              : line.patched ? "PATCHED" : "VALID";
     const classes = [
       "instruction-line",
       line.incorrect && "is-fault",
@@ -754,7 +825,8 @@ function renderInstructions() {
       line.blocked && "is-blocked",
       line.wrongAttempt && "is-error"
     ].filter(Boolean).join(" ");
-    return `<button class="${classes}" type="button" data-command-index="${index}" aria-pressed="${line.selected}" aria-label="Instruction ${index + 1}: ${line.command}, ${status}"${program.solved || line.executed || line.running ? " disabled" : ""}>
+    const canSelectExecutedFault = line.incorrect && !program.solved;
+    return `<button class="${classes}" type="button" data-command-index="${index}" aria-pressed="${line.selected}" aria-label="Instruction ${index + 1}: ${line.command}, ${status}"${program.solved || (line.executed && !canSelectExecutedFault) || line.running ? " disabled" : ""}>
       <span class="instruction-number">${String(index + 1).padStart(2, "0")}</span>
       <code class="instruction-command">${line.command}</code>
       <span class="instruction-state">${status}</span>
@@ -765,6 +837,7 @@ function renderInstructions() {
 
 function resetInstructionProgram() {
   const program = state.levelPrograms[state.activeIndex];
+  program.executionHalted = false;
   program.lines = program.initialCommands.map((command, index) => ({
     command: program.solved && index === program.incorrectIndex ? program.correctReplacement : command,
     incorrect: !program.solved && index === program.incorrectIndex,
@@ -854,6 +927,7 @@ function appendLog(message, type) {
 function renderCase() {
   const item = activeCase();
   const program = state.levelPrograms[state.activeIndex];
+  const sequenceComplete = program.lines.every(line => line.executed);
   cancelInstructionSequence();
   stopBayAnimation();
   state.robotMode = "grid";
@@ -879,7 +953,20 @@ function renderCase() {
     program.solved ? "Level clear. The correct instruction patch is locked in." : "Review the routine, then replace the marked faulty instruction.",
     program.solved ? "success" : ""
   );
-  setViewportState(program.solved ? "LEVEL PATCH VALIDATED" : "FAULTY INSTRUCTION / PATCH REQUIRED", program.solved ? "complete" : "alert");
+  setInstructionFeedback(
+    program.executionHalted ? "Execution stopped. Reset the program or patch the fault before retrying."
+      : sequenceComplete && !program.solved ? "Sequence finished, but the marked fault remains. Select it and apply the required patch."
+        : sequenceComplete ? "All program instructions executed."
+          : program.solved ? "Correct replacement accepted. Run the program to execute the patched sequence."
+            : "Select the faulty line, choose its correct replacement, and apply the patch.",
+    program.executionHalted || (sequenceComplete && !program.solved) ? "error" : program.solved || sequenceComplete ? "success" : ""
+  );
+  setViewportState(
+    program.executionHalted ? "EXECUTION HALTED / RESET REQUIRED"
+      : sequenceComplete && !program.solved ? "SEQUENCE COMPLETE / PATCH REQUIRED"
+        : program.solved ? "LEVEL PATCH VALIDATED" : "FAULTY INSTRUCTION / PATCH REQUIRED",
+    program.executionHalted || (sequenceComplete && !program.solved) ? "alert" : program.solved || sequenceComplete ? "complete" : "alert"
+  );
   updateEditorLines();
   renderTests(null);
   renderLevelTabs();
@@ -962,6 +1049,7 @@ function resetCase() {
 elements.levelTabs.addEventListener("click", event => {
   const button = event.target.closest("[data-level-index]");
   if (!button) return;
+  interruptActiveInstructionRun();
   state.activeIndex = Number(button.dataset.levelIndex);
   renderCase();
   appendLog(`L${state.activeIndex + 1} program loaded · ${activeCase().file}`, "info");
@@ -970,6 +1058,7 @@ elements.levelTabs.addEventListener("click", event => {
 elements.levelTabs.addEventListener("keydown", event => {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
   event.preventDefault();
+  interruptActiveInstructionRun();
   const nextIndex = event.key === "Home" ? 0
     : event.key === "End" ? cases.length - 1
       : (state.activeIndex + (event.key === "ArrowRight" ? 1 : -1) + cases.length) % cases.length;
@@ -992,7 +1081,7 @@ elements.instructionList.addEventListener("click", event => {
   const index = Number(button.dataset.commandIndex);
   const line = state.instructions[index];
   const program = state.levelPrograms[state.activeIndex];
-  if (!line || program.solved || line.executed || line.running) return;
+  if (!line || program.solved || (line.executed && !line.incorrect) || line.running) return;
   const selecting = !line.selected;
   state.instructions.forEach(instruction => {
     instruction.selected = false;
@@ -1009,6 +1098,15 @@ elements.instructionList.addEventListener("click", event => {
 });
 
 elements.instructionReplacement.addEventListener("change", updateInstructionControls);
+
+document.addEventListener("keydown", event => {
+  if (event.key.toLowerCase() !== "r" || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+  const target = event.target;
+  if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select, [contenteditable='true']"))) return;
+  if (elements.executeInstructionsButton.disabled) return;
+  event.preventDefault();
+  executePatchedInstructions();
+});
 
 elements.editor.addEventListener("keydown", event => {
   if (event.key === "Tab") {

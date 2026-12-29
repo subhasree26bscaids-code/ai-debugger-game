@@ -529,6 +529,7 @@ h2 {
 .legend-swatch.robot { color: var(--cyan); background: #183a3c; }
 .legend-swatch.start { color: var(--teal); background: #1b4840; border-radius: 50%; }
 .legend-swatch.barrier { color: var(--red); background: #512b31; }
+.legend-swatch.hazard { color: var(--red); background: #54282e; border: 1px solid var(--red); border-radius: 50%; }
 .legend-swatch.exit { color: var(--teal); background: repeating-linear-gradient(135deg, #15352f 0 2px, #245c53 2px 4px); }
 .legend-swatch.path { width: 14px; height: 0; border: 0; border-top: 2px dashed var(--cyan); border-radius: 0; }
 
@@ -768,6 +769,12 @@ h2 {
   color: var(--red);
 }
 
+.instruction-line.is-fault.is-executed:not(.is-selected) {
+  border-color: #70434a;
+  border-left-color: var(--red);
+  background: #261b22;
+}
+
 .instruction-line.is-correct:not(.is-selected) .instruction-state {
   color: #77959a;
 }
@@ -898,6 +905,17 @@ h2 {
   color: #06201c;
   border-color: #7af1d7;
   background: #7af1d7;
+}
+
+.instruction-shortcut {
+  margin-left: 3px;
+  padding: 1px 4px;
+  color: #23564e;
+  border: 1px solid rgba(6, 32, 28, 0.35);
+  border-radius: 2px;
+  font-family: var(--mono);
+  font-size: 7px;
+  line-height: 1.2;
 }
 
 .instruction-button:disabled {

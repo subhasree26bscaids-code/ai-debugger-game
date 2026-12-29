@@ -63,18 +63,19 @@
 
             <div class="viewport-frame">
               <div class="view-overlay"><span>CAM-01</span><span>TOP DOWN</span></div>
-              <canvas class="workcell-canvas" id="bay-canvas" width="960" height="540" role="img" aria-label="Top-down robot test bay with a cyan DEBUG BOT, grid-cell route, barriers, and glowing exit dock.">
+              <canvas class="workcell-canvas" id="bay-canvas" width="960" height="540" role="img" aria-label="Top-down robot test bay with a cyan DEBUG BOT, grid-cell route, barriers, hazard H-01, and glowing exit dock.">
                 Your browser does not support the canvas simulation.
               </canvas>
               <div id="viewport-state" class="viewport-state"><span></span> READY FOR PATCH</div>
             </div>
 
             <div class="object-legend" aria-label="Workcell object legend">
-              <div class="legend-heading"><span>OBJECT LEGEND</span><span>5 OBJECTS</span></div>
+              <div class="legend-heading"><span>OBJECT LEGEND</span><span>6 OBJECTS</span></div>
               <div class="legend-items">
                 <span class="legend-item"><i class="legend-swatch robot"></i>DEBUG BOT</span>
                 <span class="legend-item"><i class="legend-swatch start"></i>Start point</span>
                 <span class="legend-item"><i class="legend-swatch barrier"></i>Barrier</span>
+                <span class="legend-item"><i class="legend-swatch hazard"></i>Hazard</span>
                 <span class="legend-item"><i class="legend-swatch exit"></i>Exit dock</span>
                 <span class="legend-item"><i class="legend-swatch path"></i>Navigation route</span>
               </div>
@@ -118,7 +119,7 @@
                   <option value="MOVE WEST">MOVE WEST</option>
                 </select>
                 <button id="patch-instructions" class="instruction-button" type="button" disabled>Apply patch</button>
-                <button id="execute-instructions" class="instruction-button execute-button" type="button" disabled>Run program</button>
+                <button id="execute-instructions" class="instruction-button execute-button" type="button" aria-keyshortcuts="R" disabled>Run program <span class="instruction-shortcut" aria-hidden="true">R</span></button>
               </div>
               <p id="instruction-feedback" class="instruction-feedback" role="status" aria-live="polite">Select the faulty line, choose its correct replacement, and apply the patch.</p>
             </section>
