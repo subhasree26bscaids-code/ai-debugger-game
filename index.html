@@ -102,6 +102,19 @@
             </div>
             <div class="editor-footer"><span><i></i> PATCH SOURCE TO CONTINUE</span><span id="line-count">0 LINES</span></div>
 
+            <section class="instruction-console" aria-labelledby="instruction-heading">
+              <div class="instruction-heading">
+                <div><p class="eyebrow">GRID COMMANDS</p><h3 id="instruction-heading">Instruction lines</h3></div>
+                <span id="instruction-count" class="instruction-count">0 / 5 SELECTED</span>
+              </div>
+              <div id="instruction-list" class="instruction-list" aria-label="Selectable robot instructions"></div>
+              <div class="instruction-actions">
+                <button id="patch-instructions" class="instruction-button" type="button" disabled>Patch selected</button>
+                <button id="execute-instructions" class="instruction-button execute-button" type="button" disabled>Execute patched</button>
+              </div>
+              <p id="instruction-feedback" class="instruction-feedback" role="status" aria-live="polite">Select one or more lines, patch them, then execute the sequence.</p>
+            </section>
+
             <div class="patch-header"><span class="eyebrow">PATCH CONTROLS</span><span class="patch-mode"><i></i> MANUAL OVERRIDE</span></div>
             <div class="action-row">
               <button id="run-button" class="primary-button" type="button"><span class="play-icon"></span>Run diagnostics<span class="button-shortcut">CTRL + ENTER</span></button>

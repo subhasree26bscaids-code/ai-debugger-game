@@ -6,7 +6,9 @@ program tabs, editable robot routines, patch controls, interlock checks, and a
 live system log. The test bay is drawn on a responsive high-DPI canvas with a
 grid, glowing DEBUG BOT start marker, barriers, cell-by-cell route, and exit
 dock. The bot idles with a cyan pulse and traverses the route after a patch
-passes. No game engine, build step, or paid API is required.
+passes. Its five instruction lines can be selected, patched, and executed with
+east, north, south, boost-east, and west grid commands. No game engine, build
+step, or paid API is required.
 
 ## Run it
 

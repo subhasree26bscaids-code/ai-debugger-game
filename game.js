@@ -85,6 +85,14 @@ const cases = [
   }
 ];
 
+const ROBOT_COMMANDS = [
+  { name: "MOVE EAST", dx: 1, dy: 0, cells: 1 },
+  { name: "MOVE NORTH", dx: 0, dy: -1, cells: 1 },
+  { name: "MOVE SOUTH", dx: 0, dy: 1, cells: 1 },
+  { name: "BOOST EAST", dx: 1, dy: 0, cells: 3 },
+  { name: "MOVE WEST", dx: -1, dy: 0, cells: 1 }
+];
+
 const state = {
   activeIndex: 0,
   completed: new Set(),
@@ -94,11 +102,27 @@ const state = {
   checks: null,
   robotProgress: 0,
   robotMoving: false,
-  robotRunStartedAt: null
+  robotRunStartedAt: null,
+  robotMode: "grid",
+  robotPosition: { x: 120, y: 264, angle: 0 },
+  currentMove: null,
+  executionQueue: [],
+  activeInstructionIndex: null,
+  remainingCommandSteps: 0,
+  instructions: ROBOT_COMMANDS.map(() => ({
+    selected: false,
+    patched: false,
+    executed: false,
+    running: false,
+    blocked: false
+  }))
 };
 
 const BAY_WIDTH = 960;
 const BAY_HEIGHT = 540;
+const ROBOT_CELL_SIZE = 48;
+const ROBOT_RADIUS = 21;
+const COMMAND_MOVE_DURATION = 260;
 const BAY_ROUTE = [
   { x: 120, y: 264 },
   { x: 168, y: 264 },
@@ -158,6 +182,11 @@ const elements = {
   streak: document.querySelector("#streak-value"),
   progressLabel: document.querySelector("#progress-label"),
   viewportState: document.querySelector("#viewport-state"),
+  instructionList: document.querySelector("#instruction-list"),
+  instructionCount: document.querySelector("#instruction-count"),
+  instructionFeedback: document.querySelector("#instruction-feedback"),
+  patchInstructionsButton: document.querySelector("#patch-instructions"),
+  executeInstructionsButton: document.querySelector("#execute-instructions"),
   systemLog: document.querySelector("#system-log"),
   logBuffer: document.querySelector("#log-buffer"),
   runButton: document.querySelector("#run-button"),
@@ -196,6 +225,18 @@ function getRobotPosition(progress) {
   }
 
   return { ...BAY_ROUTE[0], angle: 0 };
+}
+
+function getCurrentRobotPosition(time) {
+  if (state.robotMode === "route") return getRobotPosition(state.robotProgress);
+  if (!state.currentMove) return state.robotPosition;
+  const progress = Math.min((time - state.currentMove.startTime) / state.currentMove.duration, 1);
+  const eased = progress * progress * (3 - 2 * progress);
+  return {
+    x: state.currentMove.from.x + (state.currentMove.to.x - state.currentMove.from.x) * eased,
+    y: state.currentMove.from.y + (state.currentMove.to.y - state.currentMove.from.y) * eased,
+    angle: state.currentMove.to.angle
+  };
 }
 
 function drawBay(time = performance.now()) {
@@ -325,7 +366,7 @@ function drawBay(time = performance.now()) {
   context.restore();
   drawBayLabel("START / S-01", 76, 318, "#78f0d9");
 
-  const robotPosition = getRobotPosition(state.robotProgress);
+  const robotPosition = getCurrentRobotPosition(time);
   const glow = 12 + idlePulse * 12;
   context.save();
   context.translate(120, 264);
@@ -415,7 +456,9 @@ function stopBayAnimation() {
 }
 
 function animateBayRun() {
+  stopInstructionSequence();
   stopBayAnimation();
+  state.robotMode = "route";
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     state.robotProgress = 1;
     return;
@@ -430,8 +473,157 @@ function renderBayFrame(time) {
     state.robotProgress = Math.min((time - state.robotRunStartedAt) / 4800, 1);
     if (state.robotProgress >= 1) stopBayAnimation();
   }
+  advanceCommandMotion(time);
   drawBay(time);
   requestAnimationFrame(renderBayFrame);
+}
+
+function findBarrierAtCell(position) {
+  return BAY_BARRIERS.find(barrier => {
+    const nearestX = Math.max(barrier.x, Math.min(position.x, barrier.x + barrier.width));
+    const nearestY = Math.max(barrier.y, Math.min(position.y, barrier.y + barrier.height));
+    const dx = position.x - nearestX;
+    const dy = position.y - nearestY;
+    return dx * dx + dy * dy < ROBOT_RADIUS * ROBOT_RADIUS;
+  });
+}
+
+function isRobotCellInBounds(position) {
+  return position.x >= 32 + ROBOT_RADIUS
+    && position.x <= BAY_WIDTH - 32 - ROBOT_RADIUS
+    && position.y >= 32 + ROBOT_RADIUS
+    && position.y <= BAY_HEIGHT - 32 - ROBOT_RADIUS;
+}
+
+function stopInstructionSequence() {
+  if (state.activeInstructionIndex !== null) {
+    state.instructions[state.activeInstructionIndex].running = false;
+  }
+  state.activeInstructionIndex = null;
+  state.executionQueue = [];
+  state.remainingCommandSteps = 0;
+  state.currentMove = null;
+  renderInstructions();
+}
+
+function startNextCommandCell(time) {
+  const index = state.activeInstructionIndex;
+  const command = ROBOT_COMMANDS[index];
+  const destination = {
+    x: state.robotPosition.x + command.dx * ROBOT_CELL_SIZE,
+    y: state.robotPosition.y + command.dy * ROBOT_CELL_SIZE
+  };
+  const barrier = findBarrierAtCell(destination);
+  if (!isRobotCellInBounds(destination) || barrier) {
+    const line = state.instructions[index];
+    line.running = false;
+    line.blocked = true;
+    state.activeInstructionIndex = null;
+    state.executionQueue = [];
+    state.remainingCommandSteps = 0;
+    state.currentMove = null;
+    renderInstructions();
+    const reason = barrier ? `blocked by ${barrier.id}` : "blocked by the bay boundary";
+    setInstructionFeedback(`${command.name} ${reason}. Reset or choose a safe route.`, "error");
+    setViewportState("COMMAND BLOCKED / SAFETY HOLD", "alert");
+    appendLog(`${command.name} halted · ${reason}`, "error");
+    return;
+  }
+
+  state.currentMove = {
+    from: { ...state.robotPosition },
+    to: {
+      ...destination,
+      angle: Math.atan2(command.dy, command.dx)
+    },
+    startTime: time,
+    duration: COMMAND_MOVE_DURATION
+  };
+}
+
+function startNextInstruction(time) {
+  if (state.executionQueue.length === 0) {
+    setInstructionFeedback("All patched instructions executed.", "success");
+    setViewportState("INSTRUCTION SEQUENCE COMPLETE", "complete");
+    appendLog("Instruction sequence complete · Bay 01 clear", "success");
+    return;
+  }
+
+  const index = state.executionQueue.shift();
+  const command = ROBOT_COMMANDS[index];
+  state.activeInstructionIndex = index;
+  state.remainingCommandSteps = command.cells;
+  state.instructions[index].running = true;
+  renderInstructions();
+  appendLog(`Executing line ${String(index + 1).padStart(2, "0")} · ${command.name}`, "info");
+  startNextCommandCell(time);
+}
+
+function finishCurrentCommandCell(time) {
+  state.robotPosition = { ...state.currentMove.to };
+  state.currentMove = null;
+  state.remainingCommandSteps -= 1;
+
+  if (state.remainingCommandSteps > 0) {
+    startNextCommandCell(time);
+    return;
+  }
+
+  const index = state.activeInstructionIndex;
+  const command = ROBOT_COMMANDS[index];
+  state.instructions[index].running = false;
+  state.instructions[index].executed = true;
+  state.activeInstructionIndex = null;
+  renderInstructions();
+  appendLog(`Line ${String(index + 1).padStart(2, "0")} executed · ${command.name}`, "success");
+  startNextInstruction(time);
+}
+
+function advanceCommandMotion(time) {
+  if (state.currentMove && time - state.currentMove.startTime >= state.currentMove.duration) {
+    finishCurrentCommandCell(time);
+  }
+}
+
+function patchSelectedInstructions() {
+  const selected = state.instructions.filter(line => line.selected);
+  if (selected.length === 0) {
+    setInstructionFeedback("Select at least one instruction line to patch.", "error");
+    return;
+  }
+
+  state.instructions.forEach(line => {
+    if (!line.selected) return;
+    line.selected = false;
+    line.patched = true;
+    line.executed = false;
+    line.blocked = false;
+  });
+  renderInstructions();
+  setInstructionFeedback(`${selected.length} instruction line${selected.length === 1 ? "" : "s"} patched and ready to execute.`, "success");
+  appendLog(`${selected.length} instruction line${selected.length === 1 ? "" : "s"} patched`, "success");
+}
+
+function executePatchedInstructions() {
+  if (state.activeInstructionIndex !== null) return;
+  const queue = state.instructions
+    .map((line, index) => line.patched && !line.executed && !line.blocked ? index : -1)
+    .filter(index => index >= 0);
+  if (queue.length === 0) {
+    setInstructionFeedback("Patch one or more instruction lines before execution.", "error");
+    return;
+  }
+
+  if (state.robotMode === "route") {
+    state.robotPosition = getRobotPosition(state.robotProgress);
+    state.robotMode = "grid";
+    stopBayAnimation();
+  }
+  state.executionQueue = queue;
+  setInstructionFeedback(`Executing ${queue.length} patched line${queue.length === 1 ? "" : "s"} in order.`, "");
+  setViewportState("INSTRUCTION SEQUENCE RUNNING", "");
+  appendLog(`Instruction sequence started · ${queue.length} patched line${queue.length === 1 ? "" : "s"}`, "info");
+  startNextInstruction(performance.now());
 }
 
 const bayResizeObserver = new ResizeObserver(resizeBayCanvas);
@@ -442,6 +634,61 @@ resizeBayCanvas();
 
 function activeCase() {
   return cases[state.activeIndex];
+}
+
+function setInstructionFeedback(message, kind) {
+  elements.instructionFeedback.textContent = message;
+  elements.instructionFeedback.className = `instruction-feedback${kind ? ` is-${kind}` : ""}`;
+}
+
+function updateInstructionControls() {
+  const selected = state.instructions.filter(line => line.selected).length;
+  const patched = state.instructions.filter(line => line.patched && !line.executed && !line.blocked).length;
+  const executed = state.instructions.filter(line => line.executed).length;
+  elements.instructionCount.textContent = `${selected} SEL · ${patched} PATCHED · ${executed} DONE`;
+  elements.patchInstructionsButton.disabled = selected === 0 || state.activeInstructionIndex !== null;
+  elements.executeInstructionsButton.disabled = patched === 0 || state.activeInstructionIndex !== null;
+}
+
+function renderInstructions() {
+  elements.instructionList.innerHTML = ROBOT_COMMANDS.map((command, index) => {
+    const line = state.instructions[index];
+    const status = line.running ? "EXECUTING"
+      : line.blocked ? "BLOCKED"
+        : line.executed ? "EXECUTED"
+          : line.patched ? "PATCHED"
+            : line.selected ? "SELECTED" : "READY";
+    const classes = [
+      "instruction-line",
+      line.selected && "is-selected",
+      line.patched && "is-patched",
+      line.running && "is-running",
+      line.executed && "is-executed",
+      line.blocked && "is-blocked"
+    ].filter(Boolean).join(" ");
+    return `<button class="${classes}" type="button" data-command-index="${index}" aria-pressed="${line.selected}" aria-label="Instruction ${index + 1}: ${command.name}, ${status}"${line.executed || line.running ? " disabled" : ""}>
+      <span class="instruction-number">${String(index + 1).padStart(2, "0")}</span>
+      <code class="instruction-command">${command.name}</code>
+      <span class="instruction-state">${status}</span>
+    </button>`;
+  }).join("");
+  updateInstructionControls();
+}
+
+function resetInstructionProgram() {
+  state.instructions = ROBOT_COMMANDS.map(() => ({
+    selected: false,
+    patched: false,
+    executed: false,
+    running: false,
+    blocked: false
+  }));
+  state.executionQueue = [];
+  state.activeInstructionIndex = null;
+  state.remainingCommandSteps = 0;
+  state.currentMove = null;
+  renderInstructions();
+  setInstructionFeedback("Select one or more lines, patch them, then execute the sequence.", "");
 }
 
 function renderLevelTabs() {
@@ -510,7 +757,10 @@ function appendLog(message, type) {
 function renderCase() {
   const item = activeCase();
   stopBayAnimation();
-  state.robotProgress = state.completed.has(item.id) ? 1 : 0;
+  state.robotMode = "grid";
+  state.robotPosition = { ...BAY_ROUTE[0], angle: 0 };
+  state.robotProgress = 0;
+  resetInstructionProgram();
   drawBay();
   state.checks = null;
   elements.caseId.textContent = `L${state.activeIndex + 1}`;
@@ -540,6 +790,10 @@ function updateScoreboard() {
 }
 
 function runDiagnostics() {
+  if (state.activeInstructionIndex !== null) {
+    setFeedback("Wait for the instruction sequence to finish before running diagnostics.", "error");
+    return;
+  }
   const item = activeCase();
   const results = item.tests.map(test => test.pattern.test(elements.editor.value));
   state.checks = results;
@@ -568,8 +822,11 @@ function runDiagnostics() {
     return;
   }
 
-  stopBayAnimation();
-  state.robotProgress = 0;
+  if (state.robotMode === "route") {
+    state.robotPosition = getRobotPosition(state.robotProgress);
+    state.robotMode = "grid";
+    stopBayAnimation();
+  }
   drawBay();
   state.streak = 0;
   updateScoreboard();
@@ -592,7 +849,10 @@ function revealHint() {
 
 function resetCase() {
   stopBayAnimation();
+  state.robotMode = "grid";
+  state.robotPosition = { ...BAY_ROUTE[0], angle: 0 };
   state.robotProgress = 0;
+  resetInstructionProgram();
   drawBay();
   elements.editor.value = activeCase().starter;
   state.checks = null;
@@ -628,6 +888,23 @@ elements.editor.addEventListener("input", updateEditorLines);
 elements.runButton.addEventListener("click", runDiagnostics);
 elements.hintButton.addEventListener("click", revealHint);
 elements.resetButton.addEventListener("click", resetCase);
+elements.patchInstructionsButton.addEventListener("click", patchSelectedInstructions);
+elements.executeInstructionsButton.addEventListener("click", executePatchedInstructions);
+
+elements.instructionList.addEventListener("click", event => {
+  const button = event.target.closest("[data-command-index]");
+  if (!button) return;
+  const index = Number(button.dataset.commandIndex);
+  const line = state.instructions[index];
+  if (!line || line.executed || line.running) return;
+  line.selected = !line.selected;
+  if (line.selected) line.blocked = false;
+  renderInstructions();
+  setInstructionFeedback(
+    line.selected ? `${ROBOT_COMMANDS[index].name} selected.` : `${ROBOT_COMMANDS[index].name} deselected.`,
+    ""
+  );
+});
 
 elements.editor.addEventListener("keydown", event => {
   if (event.key === "Tab") {
