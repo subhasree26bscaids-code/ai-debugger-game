@@ -93,19 +93,37 @@ const state = {
   streak: 0,
   checks: null,
   robotProgress: 0,
-  robotAnimationFrame: null
+  robotMoving: false,
+  robotRunStartedAt: null
 };
 
 const BAY_WIDTH = 960;
 const BAY_HEIGHT = 540;
 const BAY_ROUTE = [
-  { x: 112, y: 286 },
-  { x: 225, y: 286 },
-  { x: 225, y: 86 },
-  { x: 720, y: 86 },
-  { x: 720, y: 342 },
-  { x: 805, y: 342 },
-  { x: 860, y: 286 }
+  { x: 120, y: 264 },
+  { x: 168, y: 264 },
+  { x: 216, y: 264 },
+  { x: 216, y: 216 },
+  { x: 216, y: 168 },
+  { x: 216, y: 120 },
+  { x: 216, y: 72 },
+  { x: 264, y: 72 },
+  { x: 312, y: 72 },
+  { x: 360, y: 72 },
+  { x: 408, y: 72 },
+  { x: 456, y: 72 },
+  { x: 504, y: 72 },
+  { x: 552, y: 72 },
+  { x: 600, y: 72 },
+  { x: 648, y: 72 },
+  { x: 696, y: 72 },
+  { x: 744, y: 72 },
+  { x: 744, y: 120 },
+  { x: 744, y: 168 },
+  { x: 744, y: 216 },
+  { x: 744, y: 264 },
+  { x: 792, y: 264 },
+  { x: 840, y: 264 }
 ];
 const BAY_BARRIERS = [
   { x: 286, y: 116, width: 46, height: 230, id: "B-01" },
@@ -147,10 +165,10 @@ const elements = {
   resetButton: document.querySelector("#reset-button")
 };
 
-function drawBayLabel(text, x, y, color) {
+function drawBayLabel(text, x, y, color, size) {
   bayContext.fillStyle = color;
-  bayContext.font = "600 12px Consolas, 'Courier New', monospace";
-  bayContext.letterSpacing = "1px";
+  bayContext.font = `600 ${size || 18}px Consolas, 'Courier New', monospace`;
+  bayContext.letterSpacing = "0.5px";
   bayContext.fillText(text, x, y);
 }
 
@@ -180,28 +198,32 @@ function getRobotPosition(progress) {
   return { ...BAY_ROUTE[0], angle: 0 };
 }
 
-function drawBay() {
+function drawBay(time = performance.now()) {
   const context = bayContext;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const idlePulse = reducedMotion ? 0.5 : (Math.sin(time / 420) + 1) / 2;
   context.clearRect(0, 0, BAY_WIDTH, BAY_HEIGHT);
   context.fillStyle = "#0b151c";
   context.fillRect(0, 0, BAY_WIDTH, BAY_HEIGHT);
 
   for (let x = 0; x <= BAY_WIDTH; x += 24) {
-    const major = x % 96 === 0;
+    const major = x % 48 === 0;
+    const section = x % 96 === 0;
     context.beginPath();
     context.moveTo(x, 0);
     context.lineTo(x, BAY_HEIGHT);
-    context.strokeStyle = major ? "#1c3740" : "#12262e";
-    context.lineWidth = major ? 1.2 : 0.7;
+    context.strokeStyle = section ? "#24434b" : major ? "#1a333b" : "#10232b";
+    context.lineWidth = section ? 1.3 : major ? 1 : 0.65;
     context.stroke();
   }
   for (let y = 0; y <= BAY_HEIGHT; y += 24) {
-    const major = y % 96 === 0;
+    const major = y % 48 === 0;
+    const section = y % 96 === 0;
     context.beginPath();
     context.moveTo(0, y);
     context.lineTo(BAY_WIDTH, y);
-    context.strokeStyle = major ? "#1c3740" : "#12262e";
-    context.lineWidth = major ? 1.2 : 0.7;
+    context.strokeStyle = section ? "#24434b" : major ? "#1a333b" : "#10232b";
+    context.lineWidth = section ? 1.3 : major ? 1 : 0.65;
     context.stroke();
   }
 
@@ -230,6 +252,15 @@ function drawBay() {
   context.setLineDash([10, 9]);
   context.shadowBlur = 4;
   context.stroke();
+  context.restore();
+
+  context.save();
+  context.fillStyle = "rgba(112, 243, 220, 0.68)";
+  BAY_ROUTE.slice(1).forEach(point => {
+    context.beginPath();
+    context.arc(point.x, point.y, 3.5, 0, Math.PI * 2);
+    context.fill();
+  });
   context.restore();
 
   BAY_BARRIERS.forEach(barrier => {
@@ -263,36 +294,49 @@ function drawBay() {
   context.fillStyle = "rgba(49, 226, 193, 0.1)";
   context.strokeStyle = "#54e3c7";
   context.lineWidth = 2;
-  context.fillRect(812, 230, 96, 112);
-  context.strokeRect(812, 230, 96, 112);
+  context.fillRect(792, 216, 96, 96);
+  context.strokeRect(792, 216, 96, 96);
   context.shadowBlur = 0;
   context.strokeStyle = "rgba(93, 239, 211, 0.65)";
   context.lineWidth = 1;
-  context.strokeRect(824, 242, 72, 88);
+  context.strokeRect(804, 228, 72, 72);
   context.beginPath();
-  context.moveTo(836, 254);
-  context.lineTo(836, 318);
-  context.moveTo(884, 254);
-  context.lineTo(884, 318);
+  context.moveTo(816, 240);
+  context.lineTo(816, 288);
+  context.moveTo(864, 240);
+  context.lineTo(864, 288);
   context.stroke();
   context.restore();
-  drawBayLabel("EXIT DOCK", 830, 222, "#8af2df");
-  drawBayLabel("D-01", 846, 293, "#b9fff1");
+  drawBayLabel("EXIT DOCK", 806, 207, "#8af2df");
+  drawBayLabel("D-01", 828, 268, "#b9fff1");
 
-  const robotPosition = getRobotPosition(state.robotProgress);
   context.save();
-  context.translate(112, 286);
-  context.shadowColor = "#4be1cc";
-  context.shadowBlur = 24;
   context.strokeStyle = "#5be9d3";
-  context.lineWidth = 2;
+  context.lineWidth = 1.7;
+  context.shadowColor = "#4be1cc";
+  context.shadowBlur = 12;
   context.beginPath();
-  context.arc(0, 0, 25, 0, Math.PI * 2);
+  context.arc(120, 264, 9, 0, Math.PI * 2);
   context.stroke();
   context.beginPath();
-  context.arc(0, 0, 17, 0, Math.PI * 2);
-  context.fillStyle = "rgba(71, 225, 203, 0.13)";
+  context.arc(120, 264, 4, 0, Math.PI * 2);
+  context.fillStyle = "#7affdf";
   context.fill();
+  context.restore();
+  drawBayLabel("START / S-01", 76, 318, "#78f0d9");
+
+  const robotPosition = getRobotPosition(state.robotProgress);
+  const glow = 12 + idlePulse * 12;
+  context.save();
+  context.translate(120, 264);
+  context.shadowColor = "#4be1cc";
+  context.shadowBlur = glow;
+  context.globalAlpha = 0.38 + idlePulse * 0.3;
+  context.strokeStyle = "#5be9d3";
+  context.lineWidth = 1.5;
+  context.beginPath();
+  context.arc(0, 0, 24 + idlePulse * 4, 0, Math.PI * 2);
+  context.stroke();
   context.restore();
 
   context.save();
@@ -302,41 +346,38 @@ function drawBay() {
   context.shadowBlur = 17;
   context.fillStyle = "#122c35";
   context.strokeStyle = "#75e9ef";
-  context.lineWidth = 2;
+  context.lineWidth = 3;
   context.beginPath();
-  context.moveTo(18, 0);
-  context.lineTo(7, -12);
-  context.lineTo(-11, -10);
-  context.lineTo(-15, 0);
-  context.lineTo(-11, 10);
-  context.lineTo(7, 12);
+  context.moveTo(24, 0);
+  context.lineTo(8, -17);
+  context.lineTo(-15, -14);
+  context.lineTo(-21, 0);
+  context.lineTo(-15, 14);
+  context.lineTo(8, 17);
   context.closePath();
   context.fill();
   context.stroke();
   context.shadowBlur = 0;
+  context.strokeStyle = "#b5fff4";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.moveTo(11, 0);
+  context.lineTo(30, 0);
+  context.lineTo(23, -6);
+  context.moveTo(30, 0);
+  context.lineTo(23, 6);
+  context.stroke();
   context.beginPath();
   context.arc(0, 0, 3, 0, Math.PI * 2);
   context.fillStyle = "#8df8ee";
   context.fill();
   context.restore();
 
-  context.save();
-  context.strokeStyle = "#5be9d3";
-  context.lineWidth = 2;
-  context.shadowColor = "#4be1cc";
-  context.shadowBlur = 12;
-  context.beginPath();
-  context.arc(112, 286, 12, 0, Math.PI * 2);
-  context.stroke();
-  context.beginPath();
-  context.arc(112, 286, 4, 0, Math.PI * 2);
-  context.fillStyle = "#7affdf";
-  context.fill();
-  context.restore();
-  drawBayLabel("START", 80, 333, "#78f0d9");
-  drawBayLabel("S-01", 89, 351, "#5baea5");
+  const botLabelX = robotPosition.x > 720 ? robotPosition.x - 135 : robotPosition.x + 28;
+  const botLabelY = robotPosition.y < 100 ? robotPosition.y + 38 : robotPosition.y - 23;
+  drawBayLabel("DEBUG BOT", botLabelX, botLabelY, "#a4f8f0", 20);
 
-  drawBayLabel("BAY 01 / GRID 24", 51, 68, "#77939b");
+  drawBayLabel("BAY 01 / GRID 48", 51, 68, "#77939b");
   drawBayLabel("N", 892, 72, "#88a6ac");
   context.strokeStyle = "#88a6ac";
   context.beginPath();
@@ -366,40 +407,37 @@ function resizeBayCanvas() {
     0,
     0
   );
-  drawBay();
 }
 
 function stopBayAnimation() {
-  if (state.robotAnimationFrame !== null) {
-    cancelAnimationFrame(state.robotAnimationFrame);
-    state.robotAnimationFrame = null;
-  }
+  state.robotMoving = false;
+  state.robotRunStartedAt = null;
 }
 
 function animateBayRun() {
   stopBayAnimation();
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     state.robotProgress = 1;
-    drawBay();
     return;
   }
   state.robotProgress = 0;
-  const startTime = performance.now();
-  function step(time) {
-    state.robotProgress = Math.min((time - startTime) / 2200, 1);
-    drawBay();
-    if (state.robotProgress < 1) {
-      state.robotAnimationFrame = requestAnimationFrame(step);
-    } else {
-      state.robotAnimationFrame = null;
-    }
+  state.robotMoving = true;
+  state.robotRunStartedAt = performance.now();
+}
+
+function renderBayFrame(time) {
+  if (state.robotMoving && state.robotRunStartedAt !== null) {
+    state.robotProgress = Math.min((time - state.robotRunStartedAt) / 4800, 1);
+    if (state.robotProgress >= 1) stopBayAnimation();
   }
-  state.robotAnimationFrame = requestAnimationFrame(step);
+  drawBay(time);
+  requestAnimationFrame(renderBayFrame);
 }
 
 const bayResizeObserver = new ResizeObserver(resizeBayCanvas);
 bayResizeObserver.observe(bayCanvas);
 window.addEventListener("resize", resizeBayCanvas);
+requestAnimationFrame(renderBayFrame);
 resizeBayCanvas();
 
 function activeCase() {
