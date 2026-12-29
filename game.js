@@ -1631,7 +1631,7 @@ function renderLevelTabs() {
   tabs.forEach((tab, index) => {
     const active = index === state.activeIndex;
     const locked = isLevelLocked(index);
-    const sessionStopped = state.timerExpired || state.gameOver;
+    const sessionStopped = isSessionEnded();
     tab.classList.toggle("is-active", active);
     tab.classList.toggle("is-solved", state.completed.has(cases[index].id));
     tab.classList.toggle("is-locked", locked);
