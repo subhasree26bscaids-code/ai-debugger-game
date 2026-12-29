@@ -60,8 +60,14 @@ Clearing all four levels awards one additional point for each second remaining.
 Debug cycles count non-empty program-run attempts, including attempts stopped
 by a collision. When time expires, gameplay controls are disabled. Best score
 is saved in the browser's local storage and remains available after reloading.
-The game-over screen also appears when Level 2's final debug attempt fails;
-restart it to begin a fresh session.
+The Game Over result appears when time expires or Level 2's final debug attempt
+fails; other failed runs remain retryable. Clearing Level 4 shows Mission
+Complete with the final score, completed levels, and result reason.
+
+Restart begins a fresh L1 session immediately. Menu opens the main menu, where
+Start new game begins a clean session. Session progress, attempts, switches,
+scans, and timer reset; the locally saved best score and sound preference are
+preserved.
 
 ## Sound and movement speed
 

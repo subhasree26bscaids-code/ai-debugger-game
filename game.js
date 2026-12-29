@@ -356,6 +356,7 @@ if (!bayContext) {
 }
 
 const elements = {
+  consoleShell: document.querySelector(".console-shell"),
   levelTabs: document.querySelector(".level-tabs"),
   programPanel: document.querySelector("#program-panel"),
   caseId: document.querySelector("#case-id"),
@@ -408,9 +409,19 @@ const elements = {
   laserGateStatus: document.querySelector("#laser-gate-status"),
   levelFourMagneticSwitch: document.querySelector("#level-four-magnetic-switch"),
   laserGateSwitch: document.querySelector("#laser-gate-switch"),
-  gameOverOverlay: document.querySelector("#game-over-overlay"),
-  gameOverMessage: document.querySelector("#game-over-message"),
+  resultOverlay: document.querySelector("#result-overlay"),
+  resultCard: document.querySelector("#result-card"),
+  resultEyebrow: document.querySelector("#result-eyebrow"),
+  resultTitle: document.querySelector("#result-title"),
+  resultScore: document.querySelector("#result-score"),
+  resultProgress: document.querySelector("#result-progress"),
+  resultLevels: document.querySelector("#result-levels"),
+  resultReason: document.querySelector("#result-reason"),
   restartGameButton: document.querySelector("#restart-game"),
+  resultMenuButton: document.querySelector("#result-menu"),
+  mainMenuOverlay: document.querySelector("#main-menu-overlay"),
+  mainMenuBestScore: document.querySelector("#menu-best-score"),
+  startGameButton: document.querySelector("#start-game"),
   soundToggle: document.querySelector("#sound-toggle"),
   speedOneButton: document.querySelector("#speed-1x"),
   speedTwoButton: document.querySelector("#speed-2x")
@@ -1112,9 +1123,10 @@ function completeLevel(program) {
   awardPoints(LEVEL_COMPLETION_POINTS);
   appendLog(`L${state.activeIndex + 1} completed · +${LEVEL_COMPLETION_POINTS} points`, "success");
 
+  let timeBonus = 0;
   if (state.completed.size === cases.length && !state.timeBonusAwarded) {
     state.timeBonusAwarded = true;
-    const timeBonus = state.timerRemainingSeconds * POINTS_PER_REMAINING_SECOND;
+    timeBonus = state.timerRemainingSeconds * POINTS_PER_REMAINING_SECOND;
     awardPoints(timeBonus);
     state.gameCompleted = true;
     if (state.timerInterval !== null) {
@@ -1134,6 +1146,9 @@ function completeLevel(program) {
   renderLevelTabs();
   updateTimedControls();
   appendLog("Instruction sequence complete · Bay 01 clear", "success");
+  if (state.gameCompleted) {
+    showSessionResult("complete", `All four levels cleared. Remaining-time bonus: +${timeBonus} points.`);
+  }
 }
 
 function finishCurrentCommandCell(time) {
@@ -1940,7 +1955,7 @@ function updateTimedControls() {
   elements.runButton.disabled = stopped || !hazardsSafe || (state.activeIndex === 3 && !program.solved);
   elements.hintButton.disabled = stopped || program.solved;
   elements.resetButton.disabled = stopped;
-  elements.editor.disabled = state.timerExpired || state.gameOver;
+  elements.editor.disabled = stopped;
   updateInstructionControls();
   updateScanControls();
   updateLevelResources();
@@ -1962,6 +1977,37 @@ function startGameTimer() {
   appendLog("12-minute game timer started", "info");
 }
 
+function showSessionResult(result, reason) {
+  const completedLevels = cases
+    .flatMap((item, index) => state.completed.has(item.id) ? [`L${index + 1}`] : [])
+    .join(" · ");
+  const missionComplete = result === "complete";
+  elements.resultCard.classList.toggle("is-complete", missionComplete);
+  elements.resultEyebrow.textContent = missionComplete
+    ? "MISSION RESULT / ALL LEVELS CLEAR"
+    : "SESSION TERMINATED / SAFETY LOCK";
+  elements.resultTitle.textContent = missionComplete ? "MISSION COMPLETE" : "GAME OVER";
+  elements.resultScore.textContent = String(state.score).padStart(3, "0");
+  elements.resultProgress.textContent = `${state.completed.size} / ${cases.length}`;
+  elements.resultLevels.textContent = completedLevels || "None";
+  elements.resultReason.textContent = reason;
+  elements.consoleShell.inert = true;
+  elements.resultOverlay.hidden = false;
+  elements.restartGameButton.focus();
+}
+
+function openMainMenu() {
+  const menuUrl = new URL(window.location.href);
+  menuUrl.searchParams.set("menu", "1");
+  window.location.replace(menuUrl.href);
+}
+
+function startNewGame() {
+  const gameUrl = new URL(window.location.href);
+  gameUrl.searchParams.delete("menu");
+  window.location.replace(gameUrl.href);
+}
+
 function showGameOver(reason) {
   if (state.gameOver || state.gameCompleted) return;
   state.gameOver = true;
@@ -1975,8 +2021,6 @@ function showGameOver(reason) {
   if (state.scanRunning) cancelBugScan();
   stopInstructionSequence();
   drawBay();
-  elements.gameOverMessage.textContent = reason;
-  elements.gameOverOverlay.hidden = false;
   setInstructionFeedback(`GAME OVER · ${reason}`, "error");
   setFeedback(`Game over. ${reason} Your best score remains saved locally.`, "error");
   elements.coachMessage.textContent = "Restart the game to begin a new timed session. Best score is preserved locally.";
@@ -1985,7 +2029,7 @@ function showGameOver(reason) {
   updateTimedControls();
   renderLevelTabs();
   appendLog(`GAME OVER · ${reason}`, "error");
-  elements.restartGameButton.focus();
+  showSessionResult("failure", reason);
 }
 
 function expireGameTimer() {
@@ -2123,6 +2167,7 @@ function resetCase() {
 }
 
 elements.levelTabs.addEventListener("click", event => {
+  if (isSessionEnded()) return;
   const button = event.target.closest("[data-level-index]");
   if (!button || button.disabled) return;
   cancelBugScan();
@@ -2134,7 +2179,7 @@ elements.levelTabs.addEventListener("click", event => {
 
 elements.levelTabs.addEventListener("keydown", event => {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-  if (state.timerExpired || state.gameOver) return;
+  if (isSessionEnded()) return;
   event.preventDefault();
   const nextIndex = event.key === "Home" ? 0
     : event.key === "End" ? cases.length - 1
@@ -2161,7 +2206,9 @@ elements.executeInstructionsButton.addEventListener("click", executePatchedInstr
 elements.magneticSwitch.addEventListener("click", toggleMagneticHazard);
 elements.levelFourMagneticSwitch.addEventListener("click", toggleLevelFourMagneticHazard);
 elements.laserGateSwitch.addEventListener("click", toggleLaserGate);
-elements.restartGameButton.addEventListener("click", () => window.location.reload());
+elements.restartGameButton.addEventListener("click", startNewGame);
+elements.resultMenuButton.addEventListener("click", openMainMenu);
+elements.startGameButton.addEventListener("click", startNewGame);
 elements.soundToggle.addEventListener("click", () => {
   state.soundEnabled = !state.soundEnabled;
   state.soundUnavailableMessage = "";
@@ -2250,3 +2297,9 @@ renderCase();
 appendLog("Console initialized · simulation link active", "success");
 appendLog("Safety interlocks online · Bay 01 ready", "info");
 appendLog(`L1 program loaded · ${cases[0].file}`, "info");
+if (new URLSearchParams(window.location.search).get("menu") === "1") {
+  elements.mainMenuBestScore.textContent = String(state.bestScore).padStart(3, "0");
+  elements.consoleShell.inert = true;
+  elements.mainMenuOverlay.hidden = false;
+  elements.startGameButton.focus();
+}
