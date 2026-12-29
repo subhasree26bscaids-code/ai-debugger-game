@@ -1,8 +1,9 @@
-# G0462 AI Debugger
+# G0462 Robotics Debug Console
 
-A small, browser-based debugging game built from scratch with HTML, CSS, and
-vanilla JavaScript. No game engine, build step, or paid API is required. The
-in-game AI coach uses local, rule-based hints and works offline.
+A browser-based robotics console and debugging game built with HTML, CSS, and
+vanilla JavaScript. It includes a responsive BAY-01 workcell viewpoint, L1-L4
+program tabs, editable robot routines, patch controls, interlock checks, and a
+live system log. No game engine, build step, or paid API is required.
 
 ## Run it
 
@@ -21,4 +22,5 @@ assets/
 ```
 
 Edit the code in each case and run the built-in static checks to find the
-expected fix. The game checks the submitted source without executing it.
+expected fix. The console checks source patterns without executing submitted
+code. Patch hints and log events run locally in the browser.

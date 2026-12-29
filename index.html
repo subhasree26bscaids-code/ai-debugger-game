@@ -3,160 +3,188 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#090e17">
-    <meta name="description" content="A free, offline-friendly JavaScript debugging game.">
-    <title>G0462 | AI Debugger</title>
+    <meta name="theme-color" content="#081117">
+    <meta name="description" content="An offline robotics debugging console and JavaScript training game.">
+    <title>G0462 | Robotics Debug Console</title>
     <link rel="icon" href="assets/icons/brand-mark.svg" type="image/svg+xml">
     <link rel="stylesheet" href="style.css">
     <script src="game.js" defer></script>
   </head>
   <body>
-    <div class="app-shell">
+    <div class="console-shell">
       <header class="topbar">
-        <a class="brand" href="#" aria-label="G0462 AI Debugger home">
-          <img src="assets/icons/brand-mark.svg" alt="" width="38" height="38">
+        <a class="brand" href="#" aria-label="G0462 robotics console">
+          <img src="assets/icons/brand-mark.svg" alt="" width="36" height="36">
           <span class="brand-copy">
             <strong>G0462</strong>
-            <span>AI DEBUGGER</span>
+            <span>ROBOTICS / DEBUG CONSOLE</span>
           </span>
         </a>
-        <div class="topbar-center">
-          <span class="live-dot" aria-hidden="true"></span>
-          <span>LOCAL TRAINING ENVIRONMENT</span>
-        </div>
-        <div class="topbar-right">
-          <span class="topbar-label">SESSION</span>
-          <span class="session-code">#JS-0462</span>
+        <div class="system-state"><span class="live-dot" aria-hidden="true"></span> SYSTEM ONLINE <span class="state-divider">/</span> LOCAL SIMULATION</div>
+        <div class="header-right">
+          <span class="clock-label">SESSION</span>
+          <span class="session-code">#RB-0462</span>
+          <span class="connection-bars" aria-label="Connection stable"><i></i><i></i><i></i><i></i></span>
         </div>
       </header>
 
       <main>
-        <section class="intro" aria-labelledby="page-title">
+        <section class="console-intro" aria-labelledby="page-title">
           <div>
-            <p class="eyebrow"><span>01</span> DEBUGGING SIMULATOR</p>
-            <h1 id="page-title">Find the bug.<br><span>Fix the logic.</span></h1>
-            <p class="intro-copy">Three broken functions. A clean test suite. Your move.</p>
+            <p class="eyebrow"><span class="eyebrow-mark">SYS</span> AUTOMATION CONTROL // TRAINING MODE</p>
+            <h1 id="page-title">Robotics <span>debug console</span></h1>
+            <p class="intro-copy">Inspect the workcell, patch the robot program, and validate each level.</p>
           </div>
-          <div class="score-card" aria-label="Session score">
-            <span class="score-label">SESSION SCORE</span>
-            <strong id="score-value">000</strong>
-            <span class="score-caption">POINTS EARNED</span>
-          </div>
-        </section>
-
-        <section class="progress-section" aria-label="Mission progress">
-          <div class="progress-heading">
-            <span>MISSION PROGRESS</span>
-            <span id="progress-label">0 / 3 SOLVED</span>
-          </div>
-          <div class="progress-track" aria-hidden="true">
-            <div id="progress-fill" class="progress-fill"></div>
+          <div class="telemetry-strip" aria-label="Session telemetry">
+            <div class="telemetry-item"><span>PATCH SCORE</span><strong id="score-value">000</strong></div>
+            <div class="telemetry-divider"></div>
+            <div class="telemetry-item"><span>LEVELS CLEAR</span><strong id="progress-label">0 / 4</strong></div>
           </div>
         </section>
 
-        <div class="workspace">
-          <aside class="mission-panel panel" aria-labelledby="mission-heading">
-            <div class="panel-heading">
+        <nav class="level-tabs" role="tablist" aria-label="Robot program levels">
+          <button class="level-tab is-active" id="level-tab-0" type="button" role="tab" aria-selected="true" aria-controls="program-panel" data-level-index="0"><span>L1</span><small>CALIBRATE</small><i></i></button>
+          <button class="level-tab" id="level-tab-1" type="button" role="tab" aria-selected="false" aria-controls="program-panel" data-level-index="1"><span>L2</span><small>TRANSFER</small><i></i></button>
+          <button class="level-tab" id="level-tab-2" type="button" role="tab" aria-selected="false" aria-controls="program-panel" data-level-index="2"><span>L3</span><small>SAFETY</small><i></i></button>
+          <button class="level-tab" id="level-tab-3" type="button" role="tab" aria-selected="false" aria-controls="program-panel" data-level-index="3"><span>L4</span><small>PRECISION</small><i></i></button>
+          <div class="tab-spacer"></div>
+          <div class="bay-badge"><span class="bay-indicator"></span> BAY-01 <span class="bay-separator">/</span> ARM-A</div>
+        </nav>
+
+        <section class="console-grid" aria-label="Robot debugging workspace">
+          <aside class="viewport-panel panel" aria-labelledby="viewport-heading">
+            <div class="panel-titlebar">
               <div>
-                <p class="eyebrow">SELECT A CASE</p>
-                <h2 id="mission-heading">Mission files</h2>
+                <p class="eyebrow">LIVE FEED <span class="titlebar-slash">/ 01</span></p>
+                <h2 id="viewport-heading">BAY-01 viewpoint</h2>
               </div>
-              <span class="panel-index">0<span>3</span></span>
+              <span class="view-tag"><span class="live-dot"></span> LIVE</span>
             </div>
-            <div id="mission-list" class="mission-list"></div>
-            <div class="offline-note">
-              <span class="offline-icon" aria-hidden="true">AI</span>
-              <div>
-                <strong>Local AI coach</strong>
-                <p>Hints run in your browser. No API or account needed.</p>
+
+            <div class="viewport-frame">
+              <div class="view-overlay"><span>CAM-01</span><span>TOP DOWN</span></div>
+              <svg class="workcell" viewBox="0 0 480 270" role="img" aria-labelledby="workcell-title workcell-desc">
+                <title id="workcell-title">Bay 01 robot workcell diagram</title>
+                <desc id="workcell-desc">Top-down view of a robot arm, workpiece, target zone, safety obstacle, and planned trajectory.</desc>
+                <defs>
+                  <pattern id="floor-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+                    <path d="M24 0H0V24" fill="none" stroke="#20323b" stroke-width="0.7"/>
+                  </pattern>
+                  <pattern id="target-hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                    <path d="M0 0V9" stroke="#48d9c2" stroke-opacity=".17" stroke-width="2"/>
+                  </pattern>
+                  <filter id="glow"><feGaussianBlur stdDeviation="3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+                </defs>
+                <rect width="480" height="270" fill="#0b151c"/>
+                <rect width="480" height="270" fill="url(#floor-grid)"/>
+                <path d="M19 23h22M19 23v22M461 23h-22M461 23v22M19 247h22M19 247v-22M461 247h-22M461 247v-22" fill="none" stroke="#4c6e76" stroke-width="1"/>
+                <rect x="306" y="66" width="109" height="111" rx="4" fill="url(#target-hatch)" stroke="#51d7c2" stroke-dasharray="4 4"/>
+                <text x="316" y="84" class="svg-label svg-label-teal">TARGET ZONE</text>
+                <circle cx="359" cy="129" r="21" fill="none" stroke="#3b867e" stroke-dasharray="3 4"/>
+                <circle cx="359" cy="129" r="4" fill="#59e4ca"/>
+                <path d="M150 174C201 187 251 127 333 131" fill="none" stroke="#55dfc6" stroke-width="2" stroke-dasharray="6 6" opacity=".72" filter="url(#glow)"/>
+                <path d="M323 125l10 6-9 7" fill="none" stroke="#55dfc6" stroke-width="2"/>
+                <text x="219" y="169" class="svg-label svg-label-teal">PATH / A-01</text>
+                <rect x="88" y="142" width="42" height="42" rx="4" fill="#9f7542" stroke="#e2ba77" stroke-width="1.5"/>
+                <path d="M98 153h22v20H98zM109 153v20M98 163h22" fill="none" stroke="#f1d49b" stroke-opacity=".75"/>
+                <text x="81" y="199" class="svg-label svg-label-amber">PART-07</text>
+                <path d="M245 64l16 28h-32z" fill="#7c363c" stroke="#ff7e86" stroke-width="1.5"/>
+                <path d="M245 73v9m0 4v1" stroke="#ffd5d6" stroke-width="2" stroke-linecap="round"/>
+                <text x="264" y="79" class="svg-label svg-label-red">OBSTACLE</text>
+                <rect x="70" y="87" width="130" height="122" rx="16" fill="#15242d" stroke="#3f626b" stroke-width="1.5"/>
+                <circle cx="135" cy="148" r="37" fill="#182b34" stroke="#557b83" stroke-width="1.5"/>
+                <path d="M135 148L174 120" stroke="#4ad9c3" stroke-width="16" stroke-linecap="round"/>
+                <path d="M174 120L201 151" stroke="#55b8ae" stroke-width="12" stroke-linecap="round"/>
+                <circle cx="135" cy="148" r="11" fill="#0d171e" stroke="#71e6d4" stroke-width="3"/>
+                <circle cx="174" cy="120" r="8" fill="#101c23" stroke="#71e6d4" stroke-width="3"/>
+                <circle cx="201" cy="151" r="6" fill="#e6bd71" stroke="#fff0c8" stroke-width="2"/>
+                <text x="88" y="102" class="svg-label svg-label-teal">ARM-A</text>
+                <text x="80" y="224" class="svg-label">BASE / JOINT-02</text>
+                <path d="M404 224h35M404 224v-35" stroke="#7c8c96" stroke-width="1"/>
+                <text x="428" y="239" class="svg-label">X</text>
+                <text x="395" y="192" class="svg-label">Y</text>
+                <circle cx="422" cy="39" r="3" fill="#55dfc6"/>
+                <text x="431" y="42" class="svg-label">SAFE</text>
+              </svg>
+              <div id="viewport-state" class="viewport-state"><span></span> READY FOR PATCH</div>
+            </div>
+
+            <div class="object-legend" aria-label="Workcell object legend">
+              <div class="legend-heading"><span>OBJECT LEGEND</span><span>5 OBJECTS</span></div>
+              <div class="legend-items">
+                <span class="legend-item"><i class="legend-swatch robot"></i>Robot arm</span>
+                <span class="legend-item"><i class="legend-swatch part"></i>Workpiece</span>
+                <span class="legend-item"><i class="legend-swatch target"></i>Target zone</span>
+                <span class="legend-item"><i class="legend-swatch obstacle"></i>Obstacle</span>
+                <span class="legend-item"><i class="legend-swatch path"></i>Trajectory</span>
               </div>
-              <span class="online-status">READY</span>
             </div>
+            <div class="viewport-footer"><span><i></i> SIMULATION LINK ACTIVE</span><span>60 FPS</span></div>
           </aside>
 
-          <section class="case-panel panel" aria-labelledby="case-title">
-            <div class="case-heading">
+          <section class="program-panel panel" id="program-panel" role="tabpanel" aria-labelledby="level-tab-0">
+            <div class="panel-titlebar program-titlebar">
               <div>
-                <div class="case-meta">
-                  <span id="case-id" class="case-id">CASE 01</span>
-                  <span id="case-difficulty" class="difficulty">LEVEL 01</span>
-                </div>
-                <h2 id="case-title">The runaway rank</h2>
+                <p class="eyebrow">ROBOT PROGRAM <span class="titlebar-slash">/ <span id="case-id">L1</span></span></p>
+                <h2 id="case-title">Approach calibration</h2>
                 <p id="case-description" class="case-description"></p>
               </div>
-              <button id="reset-button" class="icon-button" type="button" aria-label="Reset code to original" title="Reset code">
-                <span aria-hidden="true">&#8635;</span>
-              </button>
+              <span id="case-difficulty" class="difficulty-tag">CALIBRATE</span>
             </div>
 
             <div class="editor-toolbar">
-              <div class="file-tab"><span class="file-dot" aria-hidden="true"></span><span id="file-name">rank.js</span></div>
-              <span class="language-label"><span></span> JAVASCRIPT</span>
+              <div class="file-tab"><span class="file-dot"></span><span id="file-name">approach.js</span><span class="dirty-mark" aria-label="Unsaved changes">*</span></div>
+              <span class="language-label"><i></i> JAVASCRIPT</span>
             </div>
             <div class="editor-wrap">
               <div id="line-numbers" class="line-numbers" aria-hidden="true"></div>
-              <textarea id="code-editor" class="code-editor" aria-label="JavaScript code editor" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+              <textarea id="code-editor" class="code-editor" aria-label="Robot program editor" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
             </div>
-            <div class="editor-footer">
-              <span><span class="footer-dot" aria-hidden="true"></span> EDIT SOURCE TO PATCH THE BUG</span>
-              <span id="line-count">0 LINES</span>
-            </div>
+            <div class="editor-footer"><span><i></i> PATCH SOURCE TO CONTINUE</span><span id="line-count">0 LINES</span></div>
 
+            <div class="patch-header"><span class="eyebrow">PATCH CONTROLS</span><span class="patch-mode"><i></i> MANUAL OVERRIDE</span></div>
             <div class="action-row">
-              <button id="run-button" class="primary-button" type="button">
-                <span class="play-icon" aria-hidden="true"></span>
-                Run diagnostics
-                <span class="button-shortcut">CTRL + ENTER</span>
-              </button>
-              <button id="hint-button" class="secondary-button" type="button">
-                <span class="spark-icon" aria-hidden="true">+</span>
-                Ask AI coach
-              </button>
+              <button id="run-button" class="primary-button" type="button"><span class="play-icon"></span>Run diagnostics<span class="button-shortcut">CTRL + ENTER</span></button>
+              <button id="hint-button" class="secondary-button" type="button"><span class="spark-icon">+</span>Request patch hint</button>
+              <button id="reset-button" class="icon-button" type="button" aria-label="Reset program" title="Reset program"><span aria-hidden="true">&#8635;</span></button>
             </div>
-            <p id="feedback" class="feedback" role="status" aria-live="polite">Patch the function, then run diagnostics to check your fix.</p>
+            <div class="program-status">
+              <p id="feedback" class="feedback" role="status" aria-live="polite">Review the routine and run diagnostics when your patch is ready.</p>
+              <p id="coach-message" class="coach-message">Local patch assistant standing by. Hints are generated on this device.</p>
+            </div>
+            <section class="test-suite" aria-labelledby="tests-heading">
+              <div class="suite-header"><div><span class="eyebrow">VALIDATION</span><h3 id="tests-heading">Interlock checks</h3></div><span id="test-count" class="test-count">0 / 0</span></div>
+              <div id="test-list" class="test-list"></div>
+              <div class="test-summary"><span>CHECK STATUS</span><span id="test-summary-value">WAITING</span></div>
+            </section>
           </section>
 
-          <aside class="inspector-column">
-            <section class="inspector-panel panel" aria-labelledby="tests-heading">
-              <div class="panel-heading compact-heading">
-                <div>
-                  <p class="eyebrow">VALIDATION</p>
-                  <h2 id="tests-heading">Test suite</h2>
-                </div>
-                <span id="test-count" class="test-count">0 / 0</span>
+          <aside class="system-column">
+            <section class="system-log panel" aria-labelledby="log-heading">
+              <div class="panel-titlebar log-titlebar">
+                <div><p class="eyebrow">EVENT STREAM <span class="titlebar-slash">/ 03</span></p><h2 id="log-heading">System log</h2></div>
+                <span class="log-live"><i></i> LIVE</span>
               </div>
-              <div id="test-list" class="test-list"></div>
-              <div class="test-summary">
-                <span>CHECKS PASSED</span>
-                <span id="test-summary-value">WAITING</span>
+              <div id="system-log" class="log-entries" role="log" aria-live="polite" aria-relevant="additions"></div>
+              <div class="log-footer"><span>BUFFER</span><span id="log-buffer">00 / 15</span></div>
+            </section>
+            <section class="status-panel panel" aria-labelledby="status-heading">
+              <div class="panel-titlebar">
+                <div><p class="eyebrow">UNIT STATUS <span class="titlebar-slash">/ 04</span></p><h2 id="status-heading">Arm telemetry</h2></div>
+                <span class="status-online"><i></i> NOMINAL</span>
+              </div>
+              <div class="telemetry-list">
+                <div><span>ARM ID</span><strong>ARM-A / 02</strong></div>
+                <div><span>POSITION</span><strong id="position-value">X 150 · Y 174</strong></div>
+                <div><span>JOINT LOAD</span><strong>24<span class="unit">%</span><b class="meter"><i style="width:24%"></i></b></strong></div>
+                <div><span>SAFETY ZONE</span><strong class="safe-value"><i></i> CLEAR</strong></div>
               </div>
             </section>
-
-            <section class="coach-panel panel" aria-labelledby="coach-heading">
-              <div class="coach-heading">
-                <span class="coach-avatar" aria-hidden="true">AI</span>
-                <div>
-                  <p class="eyebrow">DEBUG ASSISTANT</p>
-                  <h2 id="coach-heading">Coach</h2>
-                </div>
-                <span class="coach-pulse" aria-hidden="true"></span>
-              </div>
-              <p id="coach-message" class="coach-message">Read the function carefully. I'll give you a nudge if you need one.</p>
-              <div class="coach-footer"><span class="coach-lock" aria-hidden="true"></span> RULE-BASED · RUNS OFFLINE</div>
-            </section>
-
-            <div class="streak-card">
-              <span class="streak-mark" aria-hidden="true">//</span>
-              <div><span class="streak-label">CURRENT STREAK</span><strong id="streak-value">0 <span>CASES</span></strong></div>
-              <span class="streak-flame" aria-hidden="true"></span>
-            </div>
+            <div class="session-card"><span class="session-icon">AI</span><div><strong>LOCAL PATCH ASSIST</strong><span>RULE-BASED / OFFLINE</span></div><span class="secure-icon" aria-label="Offline and secure"></span></div>
           </aside>
-        </div>
+        </section>
       </main>
-      <footer class="page-footer">
-        <span>G0462 <span class="footer-separator">/</span> JAVASCRIPT DEBUGGING LAB</span>
-        <span>BUILT FOR CURIOUS MINDS <span class="footer-separator">+/-</span></span>
-      </footer>
+      <footer class="page-footer"><span>G0462 <i>/</i> ROBOTICS DEBUG CONSOLE</span><span>NO GAME ENGINE <i>/</i> NO PAID API</span></footer>
     </div>
   </body>
 </html>

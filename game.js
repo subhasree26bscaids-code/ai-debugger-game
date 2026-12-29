@@ -3,64 +3,84 @@
 const cases = [
   {
     id: "01",
-    title: "The runaway rank",
-    file: "rank.js",
-    difficulty: "LEVEL 01",
-    category: "BOUNDARY CHECK",
-    description: "A player's rank should stay between 0 and 5. Find the missing guard rails.",
-    starter: `function getRank(points) {
-  return Math.floor(points / 100);
+    title: "Approach calibration",
+    file: "approach.js",
+    difficulty: "CALIBRATE",
+    category: "POSITIONING",
+    description: "The arm is calculating its approach offset in the wrong direction.",
+    starter: `function getApproachOffset(targetX, currentX) {
+  return currentX - targetX;
 }`,
     hints: [
-      "Think about the lowest and highest values this function is allowed to return.",
-      "The result needs two bounds: a floor of 0 and a ceiling of 5.",
-      "Try nesting Math.floor inside Math.min(5, ...) and then Math.max(0, ...)."
+      "An approach offset is the target coordinate relative to the current position.",
+      "Swap the order of the two coordinates in the subtraction.",
+      "Return targetX - currentX so the movement points toward the target."
     ],
     tests: [
-      { label: "Rank is floored to a whole number", pattern: /Math\.floor\s*\(\s*points\s*\/\s*100\s*\)/ },
-      { label: "Rank cannot exceed 5", pattern: /Math\.min\s*\(\s*5\s*,/ },
-      { label: "Rank cannot drop below 0", pattern: /Math\.max\s*\(\s*0\s*,/ }
+      { label: "Offset is measured from current position", pattern: /targetX\s*-\s*currentX/ },
+      { label: "Target coordinate is used", pattern: /targetX/ },
+      { label: "Current coordinate is used", pattern: /currentX/ }
     ]
   },
   {
     id: "02",
-    title: "The discount trap",
-    file: "discount.js",
-    difficulty: "LEVEL 02",
-    category: "ARITHMETIC",
-    description: "This checkout helper subtracts a percentage as if it were a currency amount.",
-    starter: `function applyDiscount(price, discount) {
-  return price - discount;
+    title: "Transfer speed limit",
+    file: "transfer.js",
+    difficulty: "TRANSFER",
+    category: "SPEED CONTROL",
+    description: "The transfer routine can exceed the bay's 40-unit speed limit.",
+    starter: `function setTransferSpeed(speed) {
+  return speed;
 }`,
     hints: [
-      "The discount argument represents a percentage, not a dollar amount.",
-      "Convert the percentage into a decimal rate before applying it to the price.",
-      "The discounted price is price multiplied by (1 - discount / 100)."
+      "The bay enforces a maximum speed of 40 units.",
+      "Clamp the requested speed before returning it.",
+      "Use Math.min(speed, 40) to keep the transfer within its limit."
     ],
     tests: [
-      { label: "Percentage is converted to a rate", pattern: /discount\s*\/\s*100/ },
-      { label: "Rate is applied to the original price", pattern: /price\s*\*\s*\(\s*1\s*-\s*discount\s*\/\s*100\s*\)/ }
+      { label: "Speed is clamped to the bay limit", pattern: /Math\.min\s*\(\s*speed\s*,\s*40\s*\)/ },
+      { label: "Requested speed remains an input", pattern: /function\s+setTransferSpeed\s*\(\s*speed\s*\)/ }
     ]
   },
   {
     id: "03",
-    title: "The missing user",
-    file: "users.js",
-    difficulty: "LEVEL 03",
-    category: "NULL SAFETY",
-    description: "Some entries are empty. Counting active users should not crash on a missing record.",
-    starter: `function countActive(users) {
-  return users.filter(user => user.active).length;
+    title: "Obstacle interlock",
+    file: "safety.js",
+    difficulty: "SAFETY",
+    category: "COLLISION CHECK",
+    description: "The arm should move only when enabled and the obstacle sensor is clear.",
+    starter: `function canMove(isEnabled, obstacleDetected) {
+  return isEnabled || obstacleDetected;
 }`,
     hints: [
-      "One of the entries in users can be null or undefined.",
-      "Check that each user exists before reading its active property.",
-      "Add a short-circuit guard: user && user.active."
+      "Both conditions must be true for movement to be allowed.",
+      "A detected obstacle must block the move.",
+      "Use isEnabled && !obstacleDetected."
     ],
     tests: [
-      { label: "Missing entries are checked before access", pattern: /user\s*&&\s*user\.active/ },
-      { label: "Only matching users are counted", pattern: /\.filter\s*\(/ },
-      { label: "The function returns a count", pattern: /\.length\b/ }
+      { label: "Robot must be enabled", pattern: /isEnabled\s*&&/ },
+      { label: "Obstacle detection blocks movement", pattern: /!\s*obstacleDetected/ },
+      { label: "Both safety conditions are combined", pattern: /isEnabled\s*&&\s*!\s*obstacleDetected/ }
+    ]
+  },
+  {
+    id: "04",
+    title: "Precision placement",
+    file: "placement.js",
+    difficulty: "PRECISION",
+    category: "ENDPOINT CONTROL",
+    description: "The gripper endpoint is rounded down, causing placement drift.",
+    starter: `function getPlacementPoint(position, offset) {
+  return Math.floor(position + offset);
+}`,
+    hints: [
+      "The endpoint needs the nearest whole unit, not always the lower one.",
+      "Use the standard nearest-integer rounding operation.",
+      "Replace Math.floor with Math.round for the placement coordinate."
+    ],
+    tests: [
+      { label: "Placement uses nearest-unit rounding", pattern: /Math\.round\s*\(\s*position\s*\+\s*offset\s*\)/ },
+      { label: "Endpoint uses both position and offset", pattern: /position\s*\+\s*offset/ }
     ]
   }
 ];
@@ -75,7 +95,8 @@ const state = {
 };
 
 const elements = {
-  missionList: document.querySelector("#mission-list"),
+  levelTabs: document.querySelector(".level-tabs"),
+  programPanel: document.querySelector("#program-panel"),
   caseId: document.querySelector("#case-id"),
   caseDifficulty: document.querySelector("#case-difficulty"),
   caseTitle: document.querySelector("#case-title"),
@@ -92,7 +113,9 @@ const elements = {
   score: document.querySelector("#score-value"),
   streak: document.querySelector("#streak-value"),
   progressLabel: document.querySelector("#progress-label"),
-  progressFill: document.querySelector("#progress-fill"),
+  viewportState: document.querySelector("#viewport-state"),
+  systemLog: document.querySelector("#system-log"),
+  logBuffer: document.querySelector("#log-buffer"),
   runButton: document.querySelector("#run-button"),
   hintButton: document.querySelector("#hint-button"),
   resetButton: document.querySelector("#reset-button")
@@ -102,16 +125,16 @@ function activeCase() {
   return cases[state.activeIndex];
 }
 
-function renderMissions() {
-  elements.missionList.innerHTML = cases.map((item, index) => {
-    const solved = state.completed.has(item.id);
+function renderLevelTabs() {
+  const tabs = elements.levelTabs.querySelectorAll("[data-level-index]");
+  tabs.forEach((tab, index) => {
     const active = index === state.activeIndex;
-    return `<button class="mission-item${active ? " is-active" : ""}" type="button" data-case-index="${index}" aria-current="${active ? "true" : "false"}">
-      <span class="mission-number">${item.id}</span>
-      <span class="mission-copy"><strong>${item.title}</strong><span>${item.category}</span></span>
-      <span class="mission-status${solved ? " is-solved" : ""}" aria-label="${solved ? "Solved" : "Unsolved"}">${solved ? "OK" : "--"}</span>
-    </button>`;
-  }).join("");
+    tab.classList.toggle("is-active", active);
+    tab.classList.toggle("is-solved", state.completed.has(cases[index].id));
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1;
+  });
+  elements.programPanel.setAttribute("aria-labelledby", `level-tab-${state.activeIndex}`);
 }
 
 function renderTests(results) {
@@ -143,34 +166,55 @@ function setFeedback(message, kind) {
   elements.feedback.className = `feedback${kind ? ` is-${kind}` : ""}`;
 }
 
+function setViewportState(message, kind) {
+  elements.viewportState.lastChild.textContent = message;
+  elements.viewportState.className = `viewport-state${kind ? ` is-${kind}` : ""}`;
+}
+
+function appendLog(message, type) {
+  const entry = document.createElement("div");
+  const time = new Date().toLocaleTimeString([], { hour12: false });
+  const kind = type || "info";
+  entry.className = `log-entry${kind === "success" ? " is-success" : kind === "error" ? " is-error" : kind === "warn" ? " is-warn" : ""}`;
+  entry.innerHTML = `<span class="log-time">${time}</span><span class="log-kind">${kind.toUpperCase()}</span>`;
+  const content = document.createElement("span");
+  content.className = "log-message";
+  content.textContent = message;
+  entry.append(content);
+  elements.systemLog.prepend(entry);
+  while (elements.systemLog.children.length > 15) {
+    elements.systemLog.lastElementChild.remove();
+  }
+  elements.logBuffer.textContent = `${String(elements.systemLog.children.length).padStart(2, "0")} / 15`;
+}
+
 function renderCase() {
   const item = activeCase();
   state.checks = null;
-  elements.caseId.textContent = `CASE ${item.id}`;
+  elements.caseId.textContent = `L${state.activeIndex + 1}`;
   elements.caseDifficulty.textContent = item.difficulty;
   elements.caseTitle.textContent = item.title;
   elements.caseDescription.textContent = item.description;
   elements.fileName.textContent = item.file;
   elements.editor.value = item.starter;
   elements.coachMessage.textContent = "Read the function carefully. I'll give you a nudge if you need one.";
-  elements.hintButton.innerHTML = '<span class="spark-icon" aria-hidden="true">+</span>Ask AI coach';
+  elements.hintButton.innerHTML = '<span class="spark-icon" aria-hidden="true">+</span>Request patch hint';
   elements.hintButton.disabled = state.completed.has(item.id);
   elements.runButton.textContent = "";
   elements.runButton.innerHTML = '<span class="play-icon" aria-hidden="true"></span>Run diagnostics<span class="button-shortcut">CTRL + ENTER</span>';
   setFeedback(
-    state.completed.has(item.id) ? "Case solved. You can revisit it or choose another mission." : "Patch the function, then run diagnostics to check your fix.",
+    state.completed.has(item.id) ? "Level clear. Re-run diagnostics or select another level." : "Review the routine and run diagnostics when your patch is ready.",
     state.completed.has(item.id) ? "success" : ""
   );
+  setViewportState(state.completed.has(item.id) ? "LEVEL PATCH VALIDATED" : "READY FOR PATCH", state.completed.has(item.id) ? "complete" : "");
   updateEditorLines();
   renderTests(null);
-  renderMissions();
+  renderLevelTabs();
 }
 
 function updateScoreboard() {
   elements.score.textContent = String(state.score).padStart(3, "0");
-  elements.streak.innerHTML = `${state.streak} <span>CASE${state.streak === 1 ? "" : "S"}</span>`;
-  elements.progressLabel.textContent = `${state.completed.size} / ${cases.length} SOLVED`;
-  elements.progressFill.style.width = `${(state.completed.size / cases.length) * 100}%`;
+  elements.progressLabel.textContent = `${state.completed.size} / ${cases.length}`;
 }
 
 function runDiagnostics() {
@@ -188,22 +232,26 @@ function runDiagnostics() {
       state.completed.add(item.id);
       state.streak += 1;
       updateScoreboard();
-      renderMissions();
+      renderLevelTabs();
     }
     elements.hintButton.disabled = true;
-    setFeedback(isNewSolve ? "All checks passed. Clean fix. Case complete." : "All checks passed. This case is already in your solved files.", "success");
+    setFeedback(isNewSolve ? "All checks passed. Patch accepted. Level clear." : "All checks passed. This level is already clear.", "success");
     elements.coachMessage.textContent = isNewSolve
-      ? "Nice catch. Every check is green. Pick another case and keep your streak alive."
-      : "This fix is solid. Revisit another mission whenever you're ready.";
-    elements.runButton.innerHTML = '<span class="play-icon" aria-hidden="true"></span>Run again<span class="button-shortcut">ALL CHECKS GREEN</span>';
+      ? "Nice work. Interlocks are green. Select the next level when you're ready."
+      : "This patch is stable. Select another level whenever you're ready.";
+    elements.runButton.innerHTML = '<span class="play-icon" aria-hidden="true"></span>Run diagnostics<span class="button-shortcut">ALL CHECKS GREEN</span>';
+    setViewportState("PATCH VALIDATED / BAY-01 CLEAR", "complete");
+    appendLog(`L${state.activeIndex + 1} patch validated · all interlocks green`, "success");
     return;
   }
 
   state.streak = 0;
   updateScoreboard();
   const remaining = item.tests.length - passed;
-  setFeedback(`${remaining} check${remaining === 1 ? "" : "s"} still failing. Review the red items and try again.`, "error");
-  elements.coachMessage.textContent = "The checks point to what is still missing. Compare each requirement with the code above.";
+  setFeedback(`${remaining} check${remaining === 1 ? "" : "s"} still failing. Review the interlocks and patch again.`, "error");
+  elements.coachMessage.textContent = "The system log recorded the blocked patch. Check each interlock before retrying.";
+  setViewportState("PATCH BLOCKED / CHECK INTERLOCKS", "alert");
+  appendLog(`L${state.activeIndex + 1} diagnostics blocked · ${remaining} checks unresolved`, "error");
 }
 
 function revealHint() {
@@ -212,7 +260,8 @@ function revealHint() {
   const hintIndex = Math.min(used, item.hints.length - 1);
   elements.coachMessage.textContent = item.hints[hintIndex];
   state.hintsUsed.set(item.id, used + 1);
-  elements.hintButton.textContent = used + 1 >= item.hints.length ? "Show final hint" : `Ask AI coach (${used + 1}/${item.hints.length})`;
+  elements.hintButton.innerHTML = `<span class="spark-icon" aria-hidden="true">+</span>${used + 1 >= item.hints.length ? "Show final hint" : `Request patch hint (${used + 1}/${item.hints.length})`}`;
+  appendLog(`Patch hint requested for L${state.activeIndex + 1}`, "info");
 }
 
 function resetCase() {
@@ -220,15 +269,30 @@ function resetCase() {
   state.checks = null;
   elements.coachMessage.textContent = "Code reset. Take another look and patch the underlying logic.";
   setFeedback("Original code restored. Run diagnostics when you're ready.", "");
+  setViewportState("PROGRAM RESET / READY", "");
   updateEditorLines();
   renderTests(null);
+  appendLog(`L${state.activeIndex + 1} program restored to baseline`, "warn");
 }
 
-elements.missionList.addEventListener("click", event => {
-  const button = event.target.closest("[data-case-index]");
+elements.levelTabs.addEventListener("click", event => {
+  const button = event.target.closest("[data-level-index]");
   if (!button) return;
-  state.activeIndex = Number(button.dataset.caseIndex);
+  state.activeIndex = Number(button.dataset.levelIndex);
   renderCase();
+  appendLog(`L${state.activeIndex + 1} program loaded · ${activeCase().file}`, "info");
+});
+
+elements.levelTabs.addEventListener("keydown", event => {
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  event.preventDefault();
+  const nextIndex = event.key === "Home" ? 0
+    : event.key === "End" ? cases.length - 1
+      : (state.activeIndex + (event.key === "ArrowRight" ? 1 : -1) + cases.length) % cases.length;
+  state.activeIndex = nextIndex;
+  renderCase();
+  elements.levelTabs.querySelector(`[data-level-index="${nextIndex}"]`).focus();
+  appendLog(`L${nextIndex + 1} program loaded · ${activeCase().file}`, "info");
 });
 
 elements.editor.addEventListener("input", updateEditorLines);
@@ -252,3 +316,6 @@ elements.editor.addEventListener("keydown", event => {
 
 updateScoreboard();
 renderCase();
+appendLog("Console initialized · simulation link active", "success");
+appendLog("Safety interlocks online · Bay 01 ready", "info");
+appendLog("L1 program loaded · approach.js", "info");
