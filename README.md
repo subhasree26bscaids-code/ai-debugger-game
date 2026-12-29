@@ -5,9 +5,12 @@ vanilla JavaScript. It includes a responsive BAY-01 workcell viewpoint, L1-L4
 program tabs, editable robot routines, patch controls, interlock checks, and a
 live system log. The test bay is drawn on a responsive high-DPI canvas with a
 grid, glowing DEBUG BOT start marker, barriers, cell-by-cell route, and exit
-dock. The bot idles with a cyan pulse and traverses the route after diagnostics
-pass. The instruction runner animates commands in order; press R or use Run
-program to preview a sequence before or after patching. Swept collision checks
+dock. The system log records instruction selections, scans, patch attempts,
+execution steps, and collisions with severity labels; new entries fade in
+briefly without changing the layout. The bot idles with a cyan pulse and
+traverses the route after diagnostics pass. The instruction runner animates
+commands in order; press R or use Run program to preview a sequence before or
+after patching. Swept collision checks
 stop DEBUG BOT at barriers, active hazards, or the bay boundary during both
 program movement and diagnostic route previews, and record the reason in the
 system log. Reset program returns the bot to the start so the sequence can be

@@ -1401,6 +1401,12 @@ h2 {
   border-bottom: 1px solid rgba(44, 66, 73, 0.42);
   font-size: 8px;
   line-height: 1.4;
+  animation: log-entry-arrive 180ms ease-out;
+}
+
+@keyframes log-entry-arrive {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
 }
 
 .log-time,
@@ -1417,6 +1423,10 @@ h2 {
 .log-entry.is-success .log-kind { color: var(--teal); }
 .log-entry.is-error .log-kind { color: var(--red); }
 .log-entry.is-warn .log-kind { color: var(--amber); }
+.log-entry.is-info .log-message { color: #b8d5db; }
+.log-entry.is-success .log-message { color: #b8e8d8; }
+.log-entry.is-warn .log-message { color: #e8cc94; }
+.log-entry.is-error .log-message { color: #ffc1c6; }
 
 .log-message {
   min-width: 0;
@@ -1837,7 +1847,8 @@ a:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .instruction-line.is-scanning {
+  .instruction-line.is-scanning,
+  .log-entry {
     animation: none;
   }
 }

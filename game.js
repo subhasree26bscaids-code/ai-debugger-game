@@ -1029,7 +1029,7 @@ function startNextInstruction(time) {
         program.executionHalted = true;
         setInstructionFeedback("Sequence finished outside the exit dock. Reset and inspect the route before retrying.", "error");
         setViewportState("EXIT DOCK NOT REACHED / RESET REQUIRED", "alert");
-        appendLog(`L${state.activeIndex + 1} sequence finished outside exit dock · reset and inspect the route`, "warn");
+        appendLog(`L${state.activeIndex + 1} execution failed · DEBUG BOT stopped outside the exit dock`, "error");
         renderInstructions();
         if (state.activeIndex === 1 && program.debugAttemptsRemaining <= 0) {
           showGameOver("Level 2's debug attempts are exhausted. The final run ended outside the exit dock.");
@@ -1041,7 +1041,7 @@ function startNextInstruction(time) {
       program.executionHalted = true;
       setInstructionFeedback("Sequence finished, but the marked fault remains. Select it and apply the required patch.", "error");
       setViewportState("SEQUENCE COMPLETE / PATCH REQUIRED", "alert");
-      appendLog("Sequence complete · marked fault remains unpatched", "warn");
+      appendLog("Execution failed · marked fault remains unpatched", "error");
       if (state.activeIndex === 1 && program.debugAttemptsRemaining <= 0) {
         showGameOver("Level 2's debug attempts are exhausted. The final run ended with the faulty instruction unpatched.");
       }
@@ -1636,7 +1636,7 @@ function appendLog(message, type) {
   const entry = document.createElement("div");
   const time = new Date().toLocaleTimeString([], { hour12: false });
   const kind = type || "info";
-  entry.className = `log-entry${kind === "success" ? " is-success" : kind === "error" ? " is-error" : kind === "warn" ? " is-warn" : ""}`;
+  entry.className = `log-entry${kind === "success" ? " is-success" : kind === "error" ? " is-error" : kind === "warn" ? " is-warn" : kind === "info" ? " is-info" : ""}`;
   entry.innerHTML = `<span class="log-time">${time}</span><span class="log-kind">${kind.toUpperCase()}</span>`;
   const content = document.createElement("span");
   content.className = "log-message";
@@ -2034,6 +2034,12 @@ elements.instructionList.addEventListener("click", event => {
   setInstructionFeedback(
     line.selected ? `Line ${index + 1} selected. Choose a replacement command.` : "No instruction line selected.",
     ""
+  );
+  appendLog(
+    line.selected
+      ? `L${state.activeIndex + 1} instruction line ${index + 1} selected · ${line.command}`
+      : `L${state.activeIndex + 1} instruction line ${index + 1} deselected`,
+    "info"
   );
 });
 
